@@ -303,7 +303,7 @@ footer {
   place-items: center;
   backdrop-filter: blur(4px);
 }
-[role="dialog"] {
+section[role="dialog"] {
   width: min(460px, 94vw);
   max-height: 88vh;
   overflow: auto;
@@ -313,7 +313,7 @@ footer {
   box-shadow: 0 24px 68px #19251b24;
   overflow-wrap: anywhere;
 }
-[role="dialog"] > *,
+section[role="dialog"] > *,
 details p {
   margin-bottom: 14px;
 }
@@ -421,7 +421,10 @@ main {
   outline: 3px solid var(--accent);
   outline-offset: -3px;
 }
-.count {
+.cover .count {
+  opacity: 1;
+  top: auto;
+  right: auto;
   bottom: 9px;
   left: 9px;
   padding: 5px 8px;
@@ -443,9 +446,44 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.caption svg {
-  width: 14px;
+.caption .unnamed {
   color: var(--muted);
+}
+.caption input {
+  width: 100%;
+  height: 31px;
+  padding: 3px;
+  font-size: 13px;
+}
+.cover:not(:hover) .count.single:not(:focus) {
+  opacity: 0;
+}
+.grid.compact .cover,
+.grid.compact .hole {
+  border-radius: 0;
+}
+.grid.compact .tile[draggable="true"]:before,
+.grid.compact .tile[draggable="true"]:after {
+  display: none;
+}
+.compact .cover .count {
+  left: 3px;
+  bottom: 3px;
+  padding: 3px;
+  gap: 3px;
+  font-size: 11px;
+}
+.compact .cover .count svg {
+  width: 13px;
+  height: 13px;
+}
+.compact .cover .check {
+  left: 3px;
+  top: 3px;
+}
+.compact .cover .remove {
+  right: 3px;
+  top: 3px;
 }
 [data-drop="before"] {
   border-left: 5px solid var(--accent);
@@ -719,6 +757,7 @@ aside button {
   z-index: 20;
 }
 .peek > img {
-  max-width: 94vw;
-  max-height: 92vh;
+  width: 100vw;
+  height: 100dvh;
+  object-fit: contain;
 }

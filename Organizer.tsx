@@ -6,21 +6,58 @@ import {
   type DragEvent,
   type ReactNode,
 } from "react";
-import {
-  Check,
-  ChevronDown,
-  Layers,
-  Trash2,
-  Pencil,
-  Grid2x2,
-  Undo2,
-  X,
-  Images,
-} from "lucide-react";
+import { Check, Layers, Trash2, Grid2x2, Undo2, X, Images } from "lucide-react";
 import { live, move, changeContents, type Book, type Page } from "./model";
 import { Sheet } from "./Editor";
 import { src } from "./client";
 import type { Edit } from "./history";
+const compactSize = 84;
+function PageName({
+  page,
+  number,
+  edit,
+}: {
+  page: Page;
+  number: number;
+  edit: Edit;
+}) {
+  const [editing, setEditing] = useState(false);
+  const placeholder = "Page " + number;
+  return (
+    <div className="caption">
+      {editing ? (
+        <input
+          autoFocus
+          aria-label="Stack name"
+          placeholder={placeholder}
+          defaultValue={page.name}
+          onFocus={(e) => e.target.select()}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" || e.key === "Enter") {
+              e.stopPropagation();
+              e.currentTarget.blur();
+            }
+          }}
+          onBlur={(e) => {
+            const name = e.currentTarget.value.trim();
+            if (name !== page.name)
+              edit((book) => {
+                book.pages.find((p) => p.id === page.id)!.name = name;
+              });
+            setEditing(false);
+          }}
+        />
+      ) : (
+        <button
+          className={page.name ? "" : "unnamed"}
+          onClick={() => setEditing(true)}
+        >
+          <span>{page.name || placeholder}</span>
+        </button>
+      )}
+    </div>
+  );
+}
 // Keep only the visible rows and a small overscan mounted. Keep a dragged
 // tile mounted until dragend, even when scrolling across the whole book.
 function Grid<T>({
@@ -33,17 +70,28 @@ function Grid<T>({
   render: (item: T) => ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ width: 0, height: 0, offset: 0 });
+  const [view, setView] = useState({
+    width: 0,
+    height: 0,
+    offset: 0,
+    snapX: 0,
+    snapY: 0,
+  });
   const [dragging, setDragging] = useState(-1);
+  const [focused, setFocused] = useState(-1);
   useLayoutEffect(() => {
     const grid = ref.current!,
       main = grid.closest("main")!;
     function measure() {
+      const rect = grid.getBoundingClientRect();
+      // Align adjoining clip edges even when the organizer padding is fractional.
+      const top = rect.top + main.scrollTop;
       setView({
+        snapX: Math.round(rect.left) - rect.left,
+        snapY: Math.round(top) - top,
         width: grid.clientWidth,
         height: main.clientHeight,
-        offset:
-          main.getBoundingClientRect().top - grid.getBoundingClientRect().top,
+        offset: main.getBoundingClientRect().top - rect.top,
       });
     }
     const observer = new ResizeObserver(measure);
@@ -61,15 +109,19 @@ function Grid<T>({
     size <= 170
       ? size
       : 170 + ((size - 170) / 130) * Math.max(0, (view.width - 18) / 2 - 170);
-  const cols = Math.max(2, Math.floor((view.width + 18) / (minWidth + 18)));
-  const step = (view.width + 18) / cols,
-    row = step + 38;
+  const compact = size === compactSize;
+  const gap = compact ? 0 : 18;
+  const cols = Math.max(2, Math.floor((view.width + gap) / (minWidth + gap)));
+  const columnWidth = Math.max(1, (view.width + gap) / cols);
+  const step = compact ? Math.floor(columnWidth) : columnWidth;
+  const inset = compact ? Math.floor((view.width - step * cols) / 2) : 0;
+  const row = step + (compact ? 0 : 38);
   const first = Math.floor(view.offset / row) - 2,
     last = Math.ceil((view.offset + view.height) / row) + 2;
   return (
     <div
       ref={ref}
-      className="grid"
+      className={compact ? "grid compact" : "grid"}
       style={{
         position: "relative",
         display: "block",
@@ -78,17 +130,20 @@ function Grid<T>({
     >
       {items.map((item, i) => {
         const y = Math.floor(i / cols);
-        if ((y < first || y > last) && i !== dragging) return null;
+        if ((y < first || y > last) && i !== dragging && i !== focused)
+          return null;
         return (
           <div
             key={i}
+            onFocusCapture={() => setFocused(i)}
+            onBlurCapture={() => setFocused(-1)}
             onDragStartCapture={() => setDragging(i)}
             onDragEndCapture={() => setDragging(-1)}
             style={{
               position: "absolute",
-              top: y * row,
-              left: (i % cols) * step,
-              width: step - 18,
+              top: y * row + (compact ? view.snapY : 0),
+              left: inset + (i % cols) * step + (compact ? view.snapX : 0),
+              width: Math.max(0, step - gap),
             }}
           >
             {render(item)}
@@ -179,7 +234,7 @@ export function Organizer({
         e.metaKey ||
         e.ctrlKey ||
         e.altKey ||
-        !["x", "v"].includes(key) ||
+        !["x", "v", "backspace", "escape"].includes(key) ||
         drag.current.length
       )
         return;
@@ -190,13 +245,23 @@ export function Organizer({
         )
       )
         return;
+      if (key === "escape") {
+        select([]);
+        anchor.current = [];
+        close();
+        return;
+      }
       const tile =
         main.current?.querySelector<HTMLElement>("[data-photo]:hover");
       if (!tile) return;
       const photo = tile.dataset.photo!;
       const page = pages.find((p) => p.id === tile.dataset.page);
       if (key === "v") setPeek(page ? { page } : { photo });
-      else if (!trash && !peek) mark([photo]);
+      else if (!trash && !peek) {
+        e.preventDefault();
+        if (key === "x") toggle(page ? live(b, page) : [photo], false);
+        else mark([photo]);
+      }
     }
     function close() {
       setPeek(undefined);
@@ -325,8 +390,8 @@ export function Organizer({
             if (e.metaKey || e.ctrlKey || e.shiftKey || id)
               toggle(ids, e.shiftKey);
             else {
-              select([]);
-              expandPage(p);
+              anchor.current = ids;
+              open(p.id);
             }
           }}
         >
@@ -371,30 +436,26 @@ export function Organizer({
           >
             <Trash2 />
           </button>
-          {ids.length > 1 && (
-            <span className="count">
+          {!id && (
+            <button
+              className={"count" + (ids.length === 1 ? " single" : "")}
+              aria-expanded={expanded === p.id}
+              title="Stack contents"
+              onClick={(e) => {
+                e.stopPropagation();
+                expandPage(p);
+              }}
+            >
               <Layers />
               {ids.length}
-              {ids.length > 6 ? " · +" + (ids.length - 6) + " extra" : ""}
-            </span>
+              {ids.length > 6 && size !== compactSize
+                ? " · +" + (ids.length - 6) + " extra"
+                : ""}
+            </button>
           )}
         </div>
-        {!id && (
-          <div className="caption">
-            <button
-              onClick={(e) =>
-                e.metaKey || e.ctrlKey || e.shiftKey
-                  ? toggle(ids, e.shiftKey)
-                  : expandPage(p)
-              }
-            >
-              <span>{p.name || "Page " + numbers.get(p.id)}</span>
-              <ChevronDown />
-            </button>
-            <button title="Edit page" onClick={() => open(p.id)}>
-              <Pencil />
-            </button>
-          </div>
+        {!id && size !== compactSize && (
+          <PageName page={p} number={numbers.get(p.id)!} edit={edit} />
         )}
       </div>
     );
@@ -409,7 +470,7 @@ export function Organizer({
       {peek && (
         <div className="overlay peek" role="dialog" aria-label="Quick preview">
           {peek.page ? (
-            <div style={{ width: "min(94vw, " + (92 * b.w) / b.h + "vh)" }}>
+            <div style={{ width: "min(100vw, " + (100 * b.w) / b.h + "dvh)" }}>
               <Sheet b={b} p={peek.page} s={s} trim />
             </div>
           ) : (
@@ -448,10 +509,13 @@ export function Organizer({
         <input
           aria-label="Thumbnail size"
           type="range"
-          min="110"
+          min={trash ? 110 : 100}
+          step={10}
           max="300"
-          value={size}
-          onChange={(e) => resize(+e.target.value)}
+          value={Math.max(trash ? 110 : 100, size)}
+          onChange={(e) =>
+            resize(+e.target.value === 100 ? compactSize : +e.target.value)
+          }
         />
         {!trash && (
           <button
@@ -520,7 +584,7 @@ export function Organizer({
       )}
       {trash ? (
         <Grid
-          size={size}
+          size={Math.max(110, size)}
           items={b.pages.flatMap((p) =>
             p.ids.filter((id) => b.photos[id].trash).map((id) => ({ id, p })),
           )}
