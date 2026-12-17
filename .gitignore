@@ -1,0 +1,4 @@
+node_modules/
+dist/
+.photobook/
+.DS_Store

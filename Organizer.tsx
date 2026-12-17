@@ -1,0 +1,455 @@
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from "react";
+import {
+  Check,
+  ChevronDown,
+  Layers,
+  Trash2,
+  Pencil,
+  Grid2x2,
+  Undo2,
+  X,
+  Images,
+} from "lucide-react";
+import { live, move, changeContents, type Book, type Page } from "./model";
+import { src } from "./client";
+import type { Edit } from "./history";
+// Keep only the visible rows and a small overscan mounted. Keep a dragged
+// tile mounted until dragend, even when scrolling across the whole book.
+function Grid<T>({
+  items,
+  size,
+  render,
+}: {
+  items: T[];
+  size: number;
+  render: (item: T) => ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ width: 0, height: 0, offset: 0 });
+  const [dragging, setDragging] = useState(-1);
+  useLayoutEffect(() => {
+    const grid = ref.current!,
+      main = grid.closest("main")!;
+    function measure() {
+      setView({
+        width: grid.clientWidth,
+        height: main.clientHeight,
+        offset:
+          main.getBoundingClientRect().top - grid.getBoundingClientRect().top,
+      });
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(main);
+    observer.observe(grid);
+    main.addEventListener("scroll", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      main.removeEventListener("scroll", measure);
+    };
+  }, [items.length, size]);
+  const cols = Math.max(1, Math.floor((view.width + 18) / (size + 18)));
+  const step = (view.width + 18) / cols,
+    row = step + 38;
+  const first = Math.floor(view.offset / row) - 2,
+    last = Math.ceil((view.offset + view.height) / row) + 2;
+  return (
+    <div
+      ref={ref}
+      className="grid"
+      style={{
+        position: "relative",
+        display: "block",
+        height: Math.ceil(items.length / cols) * row,
+      }}
+    >
+      {items.map((item, i) => {
+        const y = Math.floor(i / cols);
+        if ((y < first || y > last) && i !== dragging) return null;
+        return (
+          <div
+            key={i}
+            onDragStartCapture={() => setDragging(i)}
+            onDragEndCapture={() => setDragging(-1)}
+            style={{
+              position: "absolute",
+              top: y * row,
+              left: (i % cols) * step,
+              width: step - 18,
+            }}
+          >
+            {render(item)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+export function Organizer({
+  b,
+  s,
+  edit,
+  open,
+  trash,
+  setTrash,
+}: {
+  b: Book;
+  s: string;
+  edit: Edit;
+  open: (id: string) => void;
+  trash: boolean;
+  setTrash: (v: boolean) => void;
+}) {
+  const [expanded, expand] = useState(""),
+    [selected, select] = useState<string[]>([]),
+    [size, resize] = useState(170);
+  const anchor = useRef(""),
+    drag = useRef<string[]>([]),
+    target = useRef<HTMLElement | null>(null);
+  const order = b.pages.flatMap((p) => live(b, p)),
+    chosen = order.filter((id) => selected.includes(id)),
+    removed = b.pages.flatMap((p) => p.ids.filter((id) => b.photos[id].trash));
+  const pages = b.pages.filter((p) => live(b, p).length);
+  const numbers = new Map(pages.map((p, i) => [p.id, i + 1]));
+  function mark(ids: string[], restore = false) {
+    edit((book) => {
+      changeContents(book, () => {
+        for (const id of ids)
+          if (restore) delete book.photos[id].trash;
+          else book.photos[id].trash = "hole";
+      });
+    });
+    select([]);
+  }
+  function toggle(ids: string[], shift: boolean) {
+    if (shift && order.includes(anchor.current)) {
+      const a = order.indexOf(anchor.current),
+        z = order.indexOf(ids.at(-1)!);
+      select([
+        ...new Set([
+          ...chosen,
+          ...order.slice(Math.min(a, z), Math.max(a, z) + 1),
+        ]),
+      ]);
+    } else {
+      anchor.current = ids[0];
+      select(
+        ids.every((id) => chosen.includes(id))
+          ? chosen.filter((id) => !ids.includes(id))
+          : [...new Set([...chosen, ...ids])],
+      );
+    }
+  }
+  function clear() {
+    if (target.current) delete target.current.dataset.drop;
+    target.current = null;
+  }
+  function zone(p?: Page, id?: string, end = false) {
+    const ids = p ? (id ? [id] : live(b, p)) : [];
+    function mode(e: DragEvent) {
+      const rect = e.currentTarget.getBoundingClientRect(),
+        x = (e.clientX - rect.left) / rect.width;
+      return end ? "before" : x < 0.24 ? "before" : x > 0.76 ? "after" : "onto";
+    }
+    return {
+      draggable: !end,
+      onDragStart(e: DragEvent) {
+        e.stopPropagation();
+        drag.current = ids.every((i) => chosen.includes(i)) ? chosen : ids;
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", drag.current.join(","));
+      },
+      onDragEnd() {
+        clear();
+        drag.current = [];
+      },
+      onDragLeave(e: DragEvent) {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) clear();
+      },
+      onDragOver(e: DragEvent<HTMLElement>) {
+        if (!drag.current.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        clear();
+        target.current = e.currentTarget;
+        e.currentTarget.dataset.drop = mode(e);
+        const main = e.currentTarget.closest("main");
+        if (main && e.clientY > window.innerHeight - 60) main.scrollTop += 14;
+        else if (main && e.clientY < 125) main.scrollTop -= 14;
+      },
+      onDrop(e: DragEvent) {
+        e.preventDefault();
+        e.stopPropagation();
+        clear();
+        const moving = drag.current;
+        drag.current = [];
+        if (!moving.length) return;
+        const side = mode(e);
+        if (
+          !end &&
+          ids.some((i) => moving.includes(i)) &&
+          (side === "onto" || id || ids.every((i) => moving.includes(i)))
+        )
+          return;
+        const dest = id || side === "onto" ? p?.id : undefined;
+        const at =
+          end || side === "onto"
+            ? undefined
+            : id
+              ? side === "before"
+                ? id
+                : p!.ids[p!.ids.indexOf(id) + 1]
+              : side === "before"
+                ? p?.id
+                : b.pages[b.pages.indexOf(p!) + 1]?.id;
+        const absorbed = pages.filter(
+          (q) =>
+            q.id !== dest &&
+            live(b, q).every((i) => moving.includes(i)) &&
+            (q.text.length || q.ratios.length || q.layout || q.border),
+        );
+        if (
+          absorbed.length &&
+          (dest || moving.length !== live(b, absorbed[0]).length) &&
+          !confirm(
+            "This replaces page edits on " +
+              absorbed
+                .map((q) => q.name || "page " + (pages.indexOf(q) + 1))
+                .join(", ") +
+              ". Continue?",
+          )
+        )
+          return;
+        edit((book) => {
+          move(book, moving, dest, at);
+        });
+        select([]);
+      },
+    };
+  }
+  function tile(p: Page, id?: string) {
+    const ids = id ? [id] : live(b, p),
+      first = ids[0],
+      a = b.photos[first],
+      checked = ids.every((i) => chosen.includes(i));
+    return (
+      <div
+        key={id || p.id}
+        className={
+          "tile " +
+          (checked ? "checked " : "") +
+          (expanded === p.id && !id ? "active" : "")
+        }
+        {...zone(p, id)}
+      >
+        <div
+          className="cover"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey) mark([first]);
+            else if (e.shiftKey || id || chosen.length) toggle(ids, e.shiftKey);
+            else expand(expanded === p.id ? "" : p.id);
+          }}
+        >
+          <img
+            loading="lazy"
+            draggable={false}
+            src={src(s, first)}
+            alt={a.path}
+          />
+          <button
+            className="check"
+            aria-label="Select"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggle(ids, e.shiftKey);
+            }}
+          >
+            {checked && <Check />}
+          </button>
+          <button
+            className="remove"
+            title="Trash photo"
+            onClick={(e) => {
+              e.stopPropagation();
+              mark([first]);
+            }}
+          >
+            <Trash2 />
+          </button>
+          {ids.length > 1 && (
+            <span className="count">
+              <Layers />
+              {ids.length}
+              {ids.length > 6 ? " · +" + (ids.length - 6) + " extra" : ""}
+            </span>
+          )}
+        </div>
+        {!id && (
+          <div className="caption">
+            <button onClick={() => expand(expanded === p.id ? "" : p.id)}>
+              <span>{p.name || "Page " + numbers.get(p.id)}</span>
+              <ChevronDown />
+            </button>
+            <button title="Edit page" onClick={() => open(p.id)}>
+              <Pencil />
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  const current = pages.find((p) => p.id === expanded);
+  return (
+    <main className="organizer">
+      <section className="tools">
+        <div>
+          <h2>{trash ? "Trash" : "All pages"}</h2>
+          <small>
+            {trash
+              ? removed.length + " photos"
+              : pages.length + " pages · " + order.length + " photos"}
+          </small>
+        </div>
+        <div className="flex" />
+        {chosen.length > 0 && !trash && (
+          <>
+            <button onClick={() => select([])}>
+              {chosen.length} selected
+              <X />
+            </button>
+            <button onClick={() => mark(chosen)}>
+              <Trash2 />
+              Trash
+            </button>
+          </>
+        )}
+        <Images />
+        <input
+          aria-label="Thumbnail size"
+          type="range"
+          min="110"
+          max="300"
+          value={size}
+          onChange={(e) => resize(+e.target.value)}
+        />
+        {!trash && (
+          <button
+            disabled={!removed.some((i) => b.photos[i].trash === "hole")}
+            onClick={() =>
+              edit((book) => {
+                for (const a of Object.values(book.photos))
+                  if (a.trash) a.trash = "hidden";
+              })
+            }
+          >
+            <Grid2x2 />
+            Reflow
+          </button>
+        )}
+        <button
+          className="outline"
+          onClick={() => {
+            select([]);
+            setTrash(!trash);
+          }}
+        >
+          {trash ? (
+            "Back to pages"
+          ) : (
+            <>
+              <Trash2 />
+              Trash ({removed.length})
+            </>
+          )}
+        </button>
+      </section>
+      {current && !trash && (
+        <section className="expanded">
+          <div className="row">
+            <Layers />
+            <input
+              placeholder="Name this stack"
+              value={current.name}
+              onChange={(e) =>
+                edit((book) => {
+                  book.pages.find((p) => p.id === expanded)!.name =
+                    e.target.value;
+                }, "name" + expanded)
+              }
+            />
+            <small>Drag to reorder or pull a photo out</small>
+            <div className="flex" />
+            <button className="dark" onClick={() => open(expanded)}>
+              Edit page
+            </button>
+            <button onClick={() => expand("")}>
+              <X />
+            </button>
+          </div>
+          <div className="strip">
+            {current.ids.map((id) =>
+              b.photos[id].trash
+                ? b.photos[id].trash === "hole" && (
+                    <div className="hole" key={id} />
+                  )
+                : tile(current, id),
+            )}
+          </div>
+        </section>
+      )}
+      {trash ? (
+        <Grid
+          size={size}
+          items={b.pages.flatMap((p) =>
+            p.ids.filter((id) => b.photos[id].trash).map((id) => ({ id, p })),
+          )}
+          render={({ id, p }) => (
+            <div className="tile">
+              <div className="cover">
+                <img loading="lazy" src={src(s, id)} alt={b.photos[id].path} />
+              </div>
+              <button onClick={() => mark([id], true)}>
+                <Undo2 />
+                Restore {p.name}
+              </button>
+            </div>
+          )}
+        />
+      ) : (
+        <Grid
+          key="pages"
+          size={size}
+          items={[
+            ...b.pages.filter(
+              (p) =>
+                numbers.has(p.id) ||
+                p.ids.some((id) => b.photos[id].trash === "hole"),
+            ),
+            null,
+          ]}
+          render={(p) =>
+            !p ? (
+              <div className="hole" {...zone(undefined, undefined, true)}>
+                Drop at end
+              </div>
+            ) : numbers.has(p.id) ? (
+              tile(p)
+            ) : (
+              <div className="hole" />
+            )
+          }
+        />
+      )}
+      {!trash && !pages.length && (
+        <p>No active photos. Check Trash or rescan the folder in Settings.</p>
+      )}
+      {trash && !removed.length && <p>Trash is empty.</p>}
+    </main>
+  );
+}

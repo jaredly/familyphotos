@@ -1,0 +1,39 @@
+# Folio
+
+A local photo book editor built with Bun, React and TypeScript. See [Project.md](Project.md) for the design.
+
+## Run locally
+
+Install Bun, then run these commands from this directory.
+
+```sh
+bun install
+bun start
+```
+
+Open [Folio](http://127.0.0.1:3210) in a desktop browser. Keep the server running while editing. To use another port, run `PORT=3211 bun start`. Restart the server after code changes to rebuild the frontend.
+
+Choose the extracted photo folder or paste its absolute path. Folio scans subfolders and creates a hidden `.photobook` folder for its JSON state, snapshots and thumbnail cache. Choose a dedicated writable folder. JPEG, PNG and WebP files are supported. Check Settings for skipped or missing files. Use **Rescan folder** to append new photos.
+
+## Make a book
+
+1. **Organize** starts with a page per photo. Drag onto the center of another tile to combine pages. Drop at a tile's edge to reorder. Hover to reveal selection boxes. Shift-click extends a selection. Drag selected photos together to make a new page or append them to an existing one.
+2. Click a cover to expand a stack. Name it, reorder its photos or drag one to the grid. Cmd-click sends one photo to Trash. Reflow compacts empty positions. Restore works before and after Reflow.
+3. Open **Settings** to set trim size and bleed in inches. The initial size is 8 × 8 inches with zero bleed. Check the printer's requirements before laying out pages.
+4. Click a page's pencil to edit. Choose a layout, drag dividers, adjust gaps and add text. Drag the image to pan, scroll to zoom and drag its move icon to swap. Drag an overflow thumbnail onto a frame to bring it into the first six.
+5. **Preview** shows page 1 on the right. Toggle single-page view or show bleed to inspect the edges. Dashed trim guides and stack names do not print.
+6. Use **Export → Prepare ZIP**, then **Save Photo Book.zip**. Leave the tab open during rendering. The browser draws each page using the original files and bundled fonts. Bun encodes 300 DPI JPEGs to temporary storage and streams the ordered ZIP. Allow disk space for both the rendered pages and download.
+
+## Saving and recovery
+
+Use Cmd+Z and Cmd+Shift+Z for undo and redo. History lasts until closing or reloading the project and has no fixed action limit. Wait for Saved before leaving. Use a single editing tab per project. Stale writes are rejected if another tab has changed the file.
+
+The clock icon opens snapshots. The server checks for changes roughly every five minutes and keeps up to 20 versions. Restoring a snapshot saves the current version first. If the main JSON is damaged, reopening offers recovery from snapshots with a backup of the damaged file.
+
+Back up the entire folder including hidden files. Snapshots depend on the originals. Keep their relative paths intact. Only the thumbnails directory is disposable.
+
+## Verification
+
+- `bun run check` checks TypeScript.
+- `bun test` runs model, layout and storage tests with temporary fixtures.
+- `bun verify-export.ts` checks the running server's ZIP and JPEG metadata using generated pages. Requires the unzip command.
