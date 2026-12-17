@@ -105,17 +105,22 @@ function Welcome({ opened }: { opened: (data: Session) => void }) {
       setFolder(undefined);
     }
   }
-  async function open(path: string, recover?: string) {
+  useEffect(() => {
+    const last = localStorage.getItem("folio.lastProject");
+    if (last) void open(last, undefined, true);
+  }, []);
+  async function open(path: string, recover?: string, resume = false) {
     wait(true);
     fail("");
     setFolder(undefined);
     setPath(path);
     try {
-      const data = await api("open", "", { path, recover });
+      const data = await api("open", "", { path, recover, resume });
       if (data.damaged) {
         setBroken(data.snapshots);
         return;
       }
+      localStorage.setItem("folio.lastProject", data.root);
       opened(data);
     } catch (e) {
       fail(String(e));
@@ -211,9 +216,7 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
     missing: session.missing,
     skipped: session.skipped,
   });
-  const [modal, show] = useState(
-      files.missing.length || files.skipped.length ? "Settings" : "",
-    ),
+  const [modal, show] = useState(""),
     [error, fail] = useState(""),
     [snapshots, list] = useState<string[]>([]),
     [busy, progress] = useState("");
@@ -318,8 +321,17 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
         >
           <History />
         </button>
-        <button title="Settings" onClick={() => show("Settings")}>
+        <button
+          aria-label="Settings"
+          title="Settings"
+          onClick={() => show("Settings")}
+        >
           <Settings2 />
+          {!!(files.missing.length + files.skipped.length) && (
+            <small className="error" title="Missing or skipped files">
+              {files.missing.length + files.skipped.length}
+            </small>
+          )}
         </button>
         <button
           className="primary"
@@ -330,15 +342,16 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
           Export
         </button>
       </header>
-      {mode === "Organize" || !current ? (
-        <Organizer
-          {...{ b, s, edit, trash, setTrash }}
-          open={(key) => {
-            go(key);
-            setMode("Edit");
-          }}
-        />
-      ) : (
+      <Organizer
+        active={mode === "Organize" || !current}
+        shortcuts={!modal && !error}
+        {...{ b, s, edit, trash, setTrash }}
+        open={(key) => {
+          go(key);
+          setMode("Edit");
+        }}
+      />
+      {mode !== "Organize" && current && (
         <Editor
           {...{ b, s, edit, go }}
           id={current.id}
@@ -511,7 +524,13 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
 function App() {
   const [session, set] = useState<Session>();
   return session ? (
-    <Studio session={session} exit={() => set(undefined)} />
+    <Studio
+      session={session}
+      exit={() => {
+        localStorage.removeItem("folio.lastProject");
+        set(undefined);
+      }}
+    />
   ) : (
     <Welcome opened={set} />
   );

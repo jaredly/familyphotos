@@ -13,14 +13,14 @@ bun start
 
 Open [Folio](http://127.0.0.1:3210) in a desktop browser. Keep the server running while editing. To use another port, run `PORT=3211 bun start`. Restart the server after code changes to rebuild the frontend.
 
-Choose the extracted photo folder or paste its absolute path. Folio scans subfolders and creates a hidden `.photobook` folder for its JSON state, snapshots and thumbnail cache. Choose a dedicated writable folder. JPEG, PNG and WebP files are supported. Check Settings for skipped or missing files. Use **Rescan folder** to append new photos.
+Choose the extracted photo folder or paste its absolute path. Folio scans subfolders and creates a hidden `.photobook` folder for its JSON state, snapshots and thumbnail cache. Choose a dedicated writable folder. JPEG, PNG and WebP files are supported. The browser remembers the folder path and reopens the project on reload. Close the book from Settings to forget the path. Check Settings for skipped or missing files. Use **Rescan folder** to append new photos.
 
 ## Make a book
 
-1. **Organize** starts with a page per photo. Drag onto the center of another tile to combine pages. Drop at a tile's edge to reorder. Hover to reveal selection boxes. Shift-click extends a selection. Drag selected photos together to make a new page or append them to an existing one.
-2. Click a cover to expand a stack. Name it, reorder its photos or drag one to the grid. Cmd-click sends one photo to Trash. Reflow compacts empty positions. Restore works before and after Reflow.
+1. **Organize** starts with a page per photo. Drag onto the center of another tile to combine pages. Drop at a tile's edge to reorder. Cmd-click toggles selection. Shift-click selects the range from the last clicked page, including a page you clicked to expand. Drag selected photos together to make a new page or append them to an existing one.
+2. Click a cover to expand a stack. Name it, reorder its photos or drag one to the grid. Hold V over a page or individual photo to preview it. Press X while hovering to send a photo to Trash. On a collapsed stack X trashes only the first photo. Reflow compacts empty positions. Restore works before and after Reflow.
 3. Open **Settings** to set trim size and bleed in inches. The initial size is 8 × 8 inches with zero bleed. Check the printer's requirements before laying out pages.
-4. Click a page's pencil to edit. Choose a layout, drag dividers, adjust gaps and add text. Drag the image to pan, scroll to zoom and drag its move icon to swap. Drag an overflow thumbnail onto a frame to bring it into the first six.
+4. Click a page's pencil to edit. Choose a layout, drag dividers, adjust gaps and add text. Drag the image to pan, scroll to zoom and drag its move icon to swap. Zoom out to fit the entire photo with centered white space matching the gaps. Drag an overflow thumbnail onto a frame to bring it into the first six.
 5. **Preview** shows page 1 on the right. Toggle single-page view or show bleed to inspect the edges. Dashed trim guides and stack names do not print.
 6. Use **Export → Prepare ZIP**, then **Save Photo Book.zip**. Leave the tab open during rendering. The browser draws each page using the original files and bundled fonts. Bun encodes 300 DPI JPEGs to temporary storage and streams the ordered ZIP. Allow disk space for both the rendered pages and download.
 

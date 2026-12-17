@@ -99,10 +99,12 @@ export async function exportBook(
           ctx.clip();
           ctx.drawImage(
             img,
-            Math.min(x, (f.x + c.x) * scale),
-            Math.min(y, (f.y + c.y) * vertical),
-            Math.ceil(c.w * scale + 0.5),
-            Math.ceil(c.h * vertical + 0.5),
+            c.w < f.w ? (f.x + c.x) * scale : Math.min(x, (f.x + c.x) * scale),
+            c.h < f.h
+              ? (f.y + c.y) * vertical
+              : Math.min(y, (f.y + c.y) * vertical),
+            c.w < f.w ? c.w * scale : Math.ceil(c.w * scale + 0.5),
+            c.h < f.h ? c.h * vertical : Math.ceil(c.h * vertical + 0.5),
           );
           ctx.restore();
           img.close();

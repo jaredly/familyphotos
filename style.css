@@ -696,3 +696,29 @@ aside button {
     max-width: 100px;
   }
 }
+/* Preserve the virtual grid's viewport while another view occupies its space. */
+.organizer.parked {
+  position: fixed;
+  inset: 72px 0 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.grid .cover {
+  display: grid;
+  place-items: center;
+}
+.miniature {
+  overflow-anchor: none;
+  pointer-events: none;
+}
+.miniature .frame img {
+  object-fit: fill;
+}
+.peek {
+  background: #111d;
+  z-index: 20;
+}
+.peek > img {
+  max-width: 94vw;
+  max-height: 92vh;
+}

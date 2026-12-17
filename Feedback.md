@@ -1,13 +1,7 @@
-Overview
-
-- retain UI settings (zoom, scroll) between views. when I edit a stack and go back, everything should look the same.
-- cmd-click should be multi-select, not delete
-- 'x' while hovering, should be delete
-- max zoom should be 2-across, not 4
-- overview should show the rendered page (including crop/pan, layout)
-- holding 'v' over an image/stack should show it in a full-page popover. releasing v closes the popover
-- clicking an image (which opens the little stack edit panel) and then shift-clicking another image, should select the images from that first image to the last image. Currently only clicking a checkbox 'sets the shift-anchor'
-- I reloaded the page and now everything's gone? Do I have to re-select the folder in the file system every time? it's also re-prompting me for project-level settings ... although it looks like stacks and such were persisted.
-
-Page editor
-- should be allowed to zoom out so the image doesn't cover the whole page (i.e. a landscape photo should be allowed to zoom so you see the full width. it'll be vertically centered at that point). the background color should be the same as the border color in that case.
+- only open the little stack editor if I click the "layers icon #" badge thing. clicking the name of the stack should allow me to edit the name right there, with a simple little input that saves on blur or escape key
+    - clicking the image should take you to the edit screen, so we don't need the pencil icon
+- the default name "Page 9" etc. should be gray text. only explicitly named stacks should be normal black
+- the 'hold v' fullscreen preview is somehow not even full height, and only 1/4 width of the screen
+- ok 'x while hover' should actually be 'check/uncheck', and 'backspace while hover' should delete
+- if there are multiple selected items, pressing 'escape' should deselect everything
+- let's make a 'most-zoomed-out' level that ditches the padding between photos and also doesn't show stack titles. so we can fit even more across.

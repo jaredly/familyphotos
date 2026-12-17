@@ -88,3 +88,27 @@ test("layout coverage, bleed, gap limits, crop and page dimensions", () => {
           }
         }
 });
+
+test("fit centers unused space and survives persistence and frame changes", () => {
+  const b = sample(),
+    a = b.photos.a;
+  const square = { x: 0, y: 0, w: 8, h: 8 };
+  Object.assign(a, { w: 1200, h: 600, x: 0, y: 1, z: 0.5 });
+  validate(JSON.parse(JSON.stringify(b)));
+  expect(crop(a, square)).toMatchObject({ w: 8, h: 4, x: 0, y: 2 });
+  expect(crop({ ...a, w: 600, h: 1200 }, square)).toMatchObject({
+    w: 4,
+    h: 8,
+    x: 2,
+    y: 0,
+  });
+  expect(crop(a, { ...square, h: 4 })).toMatchObject({ w: 8, h: 4, zoom: 1 });
+  expect(crop({ ...a, z: 0.75 }, square)).toMatchObject({
+    w: 12,
+    h: 6,
+    x: 0,
+    y: 1,
+  });
+  a.z = 0;
+  expect(() => validate(b)).toThrow();
+});

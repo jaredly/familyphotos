@@ -59,11 +59,13 @@ async function api(action: string, req: Request, url: URL) {
   }
   if (action === "open")
     return serial(async () => {
-      const { path, recover } = await req.json();
+      const { path, recover, resume } = await req.json();
       if (!path.trim()) throw Error("Enter a folder path");
       const root = await realpath(path.replace(/^~\//, homedir() + "/"));
       if (!(await stat(root)).isDirectory()) throw Error("Choose a folder");
       const project = new Project(root);
+      if (resume && !(await Bun.file(project.file).exists()))
+        throw Error("Previous project unavailable. Choose a photo folder.");
       await project.init();
       const raw = await project.read().catch((e) => {
         if (e.code !== "ENOENT") throw e;

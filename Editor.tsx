@@ -13,6 +13,7 @@ import {
 import {
   geometry,
   crop,
+  fitZoom,
   clamp,
   uid,
   live,
@@ -30,6 +31,7 @@ type Props = {
   s: string;
   edit?: Edit;
   trim?: boolean;
+  imageSize?: number;
   layer?: string;
   choose?: (id: string) => void;
   focus?: (id: string) => void;
@@ -59,7 +61,17 @@ function drag(e: PointerEvent, fn: (dx: number, dy: number) => void) {
   window.addEventListener("pointerup", stop);
   window.addEventListener("pointercancel", stop);
 }
-export function Sheet({ b, p, s, edit, trim, choose, layer, focus }: Props) {
+export function Sheet({
+  b,
+  p,
+  s,
+  edit,
+  trim,
+  choose,
+  layer,
+  focus,
+  imageSize = 1600,
+}: Props) {
   const { frames, bars } = geometry(b, p),
     ids = live(b, p),
     d = b.bleed,
@@ -122,16 +134,22 @@ export function Sheet({ b, p, s, edit, trim, choose, layer, focus }: Props) {
                   key = "drag:" + uid();
                 drag(e, (dx, dy) =>
                   change((photo) => {
-                    photo.x = clamp(
-                      (f.w / 2 - c.x - dx / k) / c.w,
-                      f.w / 2 / c.w,
-                      1 - f.w / 2 / c.w,
-                    );
-                    photo.y = clamp(
-                      (f.h / 2 - c.y - dy / k) / c.h,
-                      f.h / 2 / c.h,
-                      1 - f.h / 2 / c.h,
-                    );
+                    photo.x =
+                      c.w <= f.w
+                        ? 0.5
+                        : clamp(
+                            (f.w / 2 - c.x - dx / k) / c.w,
+                            f.w / 2 / c.w,
+                            1 - f.w / 2 / c.w,
+                          );
+                    photo.y =
+                      c.h <= f.h
+                        ? 0.5
+                        : clamp(
+                            (f.h / 2 - c.y - dy / k) / c.h,
+                            f.h / 2 / c.h,
+                            1 - f.h / 2 / c.h,
+                          );
                   }, key),
                 );
               }}
@@ -142,17 +160,27 @@ export function Sheet({ b, p, s, edit, trim, choose, layer, focus }: Props) {
                   x = (e.clientX - rect.left) / scale(),
                   y = (e.clientY - rect.top) / scale();
                 change((photo) => {
-                  photo.z = clamp(a.z * Math.exp(-e.deltaY * 0.002), 1, 15);
-                  const r = photo.z / a.z;
-                  photo.x = clamp((f.w / 2 - x + (x - c.x) * r) / (c.w * r));
-                  photo.y = clamp((f.h / 2 - y + (y - c.y) * r) / (c.h * r));
+                  photo.z = clamp(
+                    c.zoom * Math.exp(-e.deltaY * 0.002),
+                    fitZoom(a, f),
+                    15,
+                  );
+                  const r = photo.z / c.zoom;
+                  photo.x =
+                    c.w * r <= f.w
+                      ? 0.5
+                      : clamp((f.w / 2 - x + (x - c.x) * r) / (c.w * r));
+                  photo.y =
+                    c.h * r <= f.h
+                      ? 0.5
+                      : clamp((f.h / 2 - y + (y - c.y) * r) / (c.h * r));
                 }, "zoom" + id);
               }}
             >
               <img
                 draggable={false}
                 alt={a.path}
-                src={src(s, id, 1600)}
+                src={src(s, id, imageSize)}
                 style={{
                   width: pct(c.w / f.w),
                   height: pct(c.h / f.h),

@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -17,6 +18,7 @@ import {
   Images,
 } from "lucide-react";
 import { live, move, changeContents, type Book, type Page } from "./model";
+import { Sheet } from "./Editor";
 import { src } from "./client";
 import type { Edit } from "./history";
 // Keep only the visible rows and a small overscan mounted. Keep a dragged
@@ -54,7 +56,12 @@ function Grid<T>({
       main.removeEventListener("scroll", measure);
     };
   }, [items.length, size]);
-  const cols = Math.max(1, Math.floor((view.width + 18) / (size + 18)));
+  // Keep the original thumbnail sizes through the default slider position.
+  const minWidth =
+    size <= 170
+      ? size
+      : 170 + ((size - 170) / 130) * Math.max(0, (view.width - 18) / 2 - 170);
+  const cols = Math.max(2, Math.floor((view.width + 18) / (minWidth + 18)));
   const step = (view.width + 18) / cols,
     row = step + 38;
   const first = Math.floor(view.offset / row) - 2,
@@ -98,7 +105,11 @@ export function Organizer({
   open,
   trash,
   setTrash,
+  active,
+  shortcuts,
 }: {
+  active: boolean;
+  shortcuts: boolean;
   b: Book;
   s: string;
   edit: Edit;
@@ -109,7 +120,15 @@ export function Organizer({
   const [expanded, expand] = useState(""),
     [selected, select] = useState<string[]>([]),
     [size, resize] = useState(170);
-  const anchor = useRef(""),
+  const [peek, setPeek] = useState<{ page?: Page; photo?: string }>();
+  const main = useRef<HTMLElement>(null);
+  const returnOffset = useRef(0);
+  useLayoutEffect(() => {
+    const el = main.current!;
+    if (active) el.scrollTop = returnOffset.current;
+    else returnOffset.current = el.scrollTop;
+  }, [active]);
+  const anchor = useRef<string[]>([]),
     drag = useRef<string[]>([]),
     target = useRef<HTMLElement | null>(null);
   const order = b.pages.flatMap((p) => live(b, p)),
@@ -128,17 +147,15 @@ export function Organizer({
     select([]);
   }
   function toggle(ids: string[], shift: boolean) {
-    if (shift && order.includes(anchor.current)) {
-      const a = order.indexOf(anchor.current),
-        z = order.indexOf(ids.at(-1)!);
-      select([
-        ...new Set([
-          ...chosen,
-          ...order.slice(Math.min(a, z), Math.max(a, z) + 1),
-        ]),
-      ]);
+    if (shift && anchor.current.some((id) => order.includes(id))) {
+      const ends = [...anchor.current, ...ids]
+        .map((id) => order.indexOf(id))
+        .filter((i) => i >= 0);
+      const a = Math.min(...ends),
+        z = Math.max(...ends);
+      select([...new Set([...chosen, ...order.slice(a, z + 1)])]);
     } else {
-      anchor.current = ids[0];
+      anchor.current = ids;
       select(
         ids.every((id) => chosen.includes(id))
           ? chosen.filter((id) => !ids.includes(id))
@@ -146,6 +163,58 @@ export function Organizer({
       );
     }
   }
+  function expandPage(p: Page) {
+    anchor.current = live(b, p);
+    expand(expanded === p.id ? "" : p.id);
+  }
+  useEffect(() => {
+    if (!active || !shortcuts) {
+      setPeek(undefined);
+      return;
+    }
+    function down(e: KeyboardEvent) {
+      const key = e.key.toLowerCase();
+      if (
+        e.repeat ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        !["x", "v"].includes(key) ||
+        drag.current.length
+      )
+        return;
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.closest(
+          "input:not([type=range]),textarea,select,[contenteditable]",
+        )
+      )
+        return;
+      const tile =
+        main.current?.querySelector<HTMLElement>("[data-photo]:hover");
+      if (!tile) return;
+      const photo = tile.dataset.photo!;
+      const page = pages.find((p) => p.id === tile.dataset.page);
+      if (key === "v") setPeek(page ? { page } : { photo });
+      else if (!trash && !peek) mark([photo]);
+    }
+    function close() {
+      setPeek(undefined);
+    }
+    function up(e: KeyboardEvent) {
+      if (e.key.toLowerCase() === "v") close();
+    }
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", close);
+    document.addEventListener("visibilitychange", close);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", close);
+      document.removeEventListener("visibilitychange", close);
+    };
+  });
   function clear() {
     if (target.current) delete target.current.dataset.drop;
     target.current = null;
@@ -241,6 +310,8 @@ export function Organizer({
     return (
       <div
         key={id || p.id}
+        data-photo={first}
+        data-page={id ? undefined : p.id}
         className={
           "tile " +
           (checked ? "checked " : "") +
@@ -251,17 +322,35 @@ export function Organizer({
         <div
           className="cover"
           onClick={(e) => {
-            if (e.metaKey || e.ctrlKey) mark([first]);
-            else if (e.shiftKey || id || chosen.length) toggle(ids, e.shiftKey);
-            else expand(expanded === p.id ? "" : p.id);
+            if (e.metaKey || e.ctrlKey || e.shiftKey || id)
+              toggle(ids, e.shiftKey);
+            else {
+              select([]);
+              expandPage(p);
+            }
           }}
         >
-          <img
-            loading="lazy"
-            draggable={false}
-            src={src(s, first)}
-            alt={a.path}
-          />
+          {id ? (
+            <img
+              loading="lazy"
+              draggable={false}
+              src={src(s, first)}
+              alt={a.path}
+            />
+          ) : (
+            <div
+              className="miniature"
+              style={{ width: Math.min(1, b.w / b.h) * 100 + "%" }}
+            >
+              <Sheet
+                b={b}
+                p={p}
+                s={s}
+                trim
+                imageSize={size > 185 ? 1600 : 360}
+              />
+            </div>
+          )}
           <button
             className="check"
             aria-label="Select"
@@ -292,7 +381,13 @@ export function Organizer({
         </div>
         {!id && (
           <div className="caption">
-            <button onClick={() => expand(expanded === p.id ? "" : p.id)}>
+            <button
+              onClick={(e) =>
+                e.metaKey || e.ctrlKey || e.shiftKey
+                  ? toggle(ids, e.shiftKey)
+                  : expandPage(p)
+              }
+            >
               <span>{p.name || "Page " + numbers.get(p.id)}</span>
               <ChevronDown />
             </button>
@@ -306,7 +401,27 @@ export function Organizer({
   }
   const current = pages.find((p) => p.id === expanded);
   return (
-    <main className="organizer">
+    <main
+      ref={main}
+      inert={!active}
+      className={active ? "organizer" : "organizer parked"}
+    >
+      {peek && (
+        <div className="overlay peek" role="dialog" aria-label="Quick preview">
+          {peek.page ? (
+            <div style={{ width: "min(94vw, " + (92 * b.w) / b.h + "vh)" }}>
+              <Sheet b={b} p={peek.page} s={s} trim />
+            </div>
+          ) : (
+            peek.photo && (
+              <img
+                src={src(s, peek.photo, 1600)}
+                alt={b.photos[peek.photo].path}
+              />
+            )
+          )}
+        </div>
+      )}
       <section className="tools">
         <div>
           <h2>{trash ? "Trash" : "All pages"}</h2>
@@ -410,7 +525,7 @@ export function Organizer({
             p.ids.filter((id) => b.photos[id].trash).map((id) => ({ id, p })),
           )}
           render={({ id, p }) => (
-            <div className="tile">
+            <div className="tile" data-photo={id}>
               <div className="cover">
                 <img loading="lazy" src={src(s, id)} alt={b.photos[id].path} />
               </div>

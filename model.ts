@@ -108,7 +108,8 @@ export function validate(b: Book) {
         !positive(a.h) ||
         !unit(a.x) ||
         !unit(a.y) ||
-        !(a.z >= 1 && a.z <= 15) ||
+        !positive(a.z) ||
+        a.z > 15 ||
         typeof a.path !== "string" ||
         (a.trash && !["hole", "hidden"].includes(a.trash))
       )
@@ -228,15 +229,23 @@ export function geometry(b: Book, p: Page) {
     }),
   };
 }
+// Zoom is relative to cover. Recompute the fit limit when a frame changes.
+export function fitZoom(a: Photo, f: Rect) {
+  const x = f.w / a.w,
+    y = f.h / a.h;
+  return Math.min(x, y) / Math.max(x, y);
+}
 export function crop(a: Photo, f: Rect) {
-  const scale = Math.max(f.w / a.w, f.h / a.h) * a.z,
+  const zoom = Math.max(a.z, fitZoom(a, f));
+  const scale = Math.max(f.w / a.w, f.h / a.h) * zoom,
     w = a.w * scale,
     h = a.h * scale;
   return {
     w,
     h,
-    x: clamp(f.w / 2 - w * a.x, f.w - w, 0),
-    y: clamp(f.h / 2 - h * a.y, f.h - h, 0),
+    zoom,
+    x: w <= f.w ? (f.w - w) / 2 : clamp(f.w / 2 - w * a.x, f.w - w, 0),
+    y: h <= f.h ? (f.h - h) / 2 : clamp(f.h / 2 - h * a.y, f.h - h, 0),
     scale,
   };
 }
