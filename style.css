@@ -350,10 +350,6 @@ main {
   z-index: 3;
   background: #faf9f6;
 }
-.grid {
-  display: grid;
-  gap: 18px;
-}
 .tile {
   min-width: 0;
   position: relative;
@@ -369,8 +365,7 @@ main {
   background: #e7e6de;
   cursor: grab;
 }
-.cover img,
-.extras img {
+.cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -425,21 +420,39 @@ main {
   opacity: 1;
   top: auto;
   right: auto;
-  bottom: 9px;
-  left: 9px;
-  padding: 5px 8px;
+  bottom: 6px;
+  left: 6px;
+  padding: 3px 5px;
   font-size: 12px;
   color: white;
   background: #1a211fbd;
   border-radius: 6px;
 }
 .caption {
-  justify-content: space-between;
-  padding-top: 3px;
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  max-width: calc(100% - 12px);
+  border-radius: 5px;
+  z-index: 1;
+}
+.tile:has(.count:not(.single)) .caption,
+.tile:hover .caption {
+  max-width: calc(100% - 62px);
+}
+.tile:has(.count:not(.single)) .caption:has(input),
+.tile .caption:has(input) {
+  width: calc(100% - 12px);
+  max-width: none;
+  z-index: 2;
 }
 .caption button {
   min-width: 0;
-  padding: 7px 3px;
+  padding: 4px 6px;
+  font-size: 12px;
+  color: white;
+  text-shadow: 0 1px 3px #000b;
+  border-radius: inherit;
 }
 .caption span {
   white-space: nowrap;
@@ -447,7 +460,14 @@ main {
   text-overflow: ellipsis;
 }
 .caption .unnamed {
-  color: var(--muted);
+  color: #ffffffbd;
+  font-weight: 400;
+}
+.tile:hover .caption button,
+.caption button:focus-visible {
+  background: black;
+  color: white;
+  text-shadow: none;
 }
 .caption input {
   width: 100%;
@@ -641,18 +661,56 @@ aside button {
   width: 100%;
   margin-top: 6px;
 }
-.extras {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  max-height: 32vh;
-  overflow: auto;
-  margin-top: 10px;
+.stackHeading,
+.stackPhotos li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
-.extras img {
-  aspect-ratio: 1;
+.stackHeading {
+  justify-content: space-between;
+  margin-top: 18px;
+}
+.stackPhotos {
+  padding: 0;
+  margin: 6px 0 14px;
+  list-style: none;
+  max-height: 38vh;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+.stackPhotos li {
+  padding: 10px 0;
+}
+.stackPhotos li + li {
+  border-top: 1px solid var(--line);
+}
+.stackPhotos img {
+  width: 74px;
+  height: 84px;
+  object-fit: contain;
+  background: #eeeee8;
   cursor: grab;
-  border-radius: 6px;
+  border-radius: 5px;
+}
+.stackPosition {
+  font-weight: 600;
+  font-size: 12px;
+  padding: 0 4px 4px;
+}
+.stackPhotos button {
+  margin: 0;
+  font-size: 12px;
+  padding: 6px 4px;
+  gap: 5px;
+  text-align: left;
+}
+.stackPhotos svg {
+  width: 14px;
+  height: 14px;
+}
+.trashPhoto {
+  color: var(--accent);
 }
 @media (max-width: 1050px) {
   .status,
@@ -697,7 +755,7 @@ aside button {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 10px;
+  width: 5px;
 }
 .grid .tile[draggable="true"]:before {
   right: 100%;

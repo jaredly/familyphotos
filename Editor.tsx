@@ -1,6 +1,7 @@
 import { useState, useRef, type PointerEvent } from "react";
 import {
   Move,
+  CopyMinus,
   Type,
   RotateCcw,
   Trash2,
@@ -12,6 +13,8 @@ import {
 } from "lucide-react";
 import {
   geometry,
+  removeFromStack,
+  setTrashed,
   crop,
   fitZoom,
   clamp,
@@ -311,6 +314,16 @@ export function Editor({
       fn(book.pages.find((q) => q.id === p.id)!);
     }, key);
   }
+  function trashPhoto(photoId: string) {
+    edit((book) => {
+      setTrashed(book, [photoId], true);
+    });
+    if (ids.length === 1) {
+      const neighbor = pages[index + 1] ?? pages[index - 1];
+      if (neighbor) go(neighbor.id);
+      else back();
+    }
+  }
   const warning = warnings(b, p);
   return (
     <main className="workspace">
@@ -399,6 +412,54 @@ export function Editor({
       {!preview && (
         <aside>
           <h3>{p.name || "Page " + (index + 1)}</h3>
+          <div className="stackHeading">
+            <h4>Stack · {ids.length}</h4>
+            {ids.length > 1 && <small>Drag to swap</small>}
+          </div>
+          <ol className="stackPhotos" key={p.id} aria-label="Stack photos">
+            {ids.map((photoId, i) => {
+              const path = b.photos[photoId].path;
+              return (
+                <li key={photoId}>
+                  <img
+                    loading="lazy"
+                    draggable
+                    onDragStart={(e) =>
+                      e.dataTransfer.setData("text/plain", photoId)
+                    }
+                    src={src(s, photoId)}
+                    alt={path}
+                    title={path}
+                  />
+                  <div>
+                    <div className="stackPosition">
+                      {i < 6 ? "On page" : "Overflow"} · {i + 1}
+                    </div>
+                    {ids.length > 1 && (
+                      <button
+                        title="Move to a new page immediately after this one"
+                        onClick={() =>
+                          edit((book) => {
+                            removeFromStack(book, p.id, photoId);
+                          })
+                        }
+                      >
+                        <CopyMinus />
+                        Remove from stack
+                      </button>
+                    )}
+                    <button
+                      className="trashPhoto"
+                      onClick={() => trashPhoto(photoId)}
+                    >
+                      <Trash2 />
+                      Trash
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
           {ids.length > 1 && (
             <>
               <label>Layout</label>
@@ -565,25 +626,6 @@ export function Editor({
                 </button>
               </div>
             </div>
-          )}
-          {ids.length > 6 && (
-            <>
-              <hr />
-              <h4>Overflow · {ids.length - 6}</h4>
-              <small>Drag onto a photo to swap</small>
-              <div className="extras">
-                {ids.slice(6).map((i) => (
-                  <img
-                    key={i}
-                    loading="lazy"
-                    draggable
-                    onDragStart={(e) => e.dataTransfer.setData("text/plain", i)}
-                    src={src(s, i)}
-                    alt={b.photos[i].path}
-                  />
-                ))}
-              </div>
-            </>
           )}
         </aside>
       )}

@@ -6,6 +6,8 @@ import {
   move,
   live,
   changeContents,
+  removeFromStack,
+  setTrashed,
   page,
   printable,
   pixels,
@@ -111,4 +113,38 @@ test("fit centers unused space and survives persistence and frame changes", () =
   });
   a.z = 0;
   expect(() => validate(b)).toThrow();
+});
+
+test("extract beside the source, promote overflow, and keep trash restorable", () => {
+  const book = sample(),
+    source = book.pages[0];
+  move(book, [..."bcdefg"], source.id);
+  source.name = "Trip";
+  setTrashed(book, ["b"], true);
+  expect(live(book, source)).toEqual([..."acdefg"]);
+  setTrashed(book, ["b"], false);
+  removeFromStack(book, source.id, "c");
+  expect(book.pages.map((p) => live(book, p).join(""))).toEqual([
+    "abdefg",
+    "c",
+    "h",
+  ]);
+  expect(source.name).toBe("Trip");
+  removeFromStack(book, book.pages[1].id, "c");
+  expect(book.pages).toHaveLength(3);
+  setTrashed(book, ["c"], true);
+  expect(printable(book)).toHaveLength(2);
+  setTrashed(book, ["c"], false);
+  expect(printable(book)[1].ids).toEqual(["c"]);
+  validate(book);
+});
+test("extract overflow at the end without resetting the source layout", () => {
+  const book = sample(),
+    source = book.pages[0];
+  move(book, [..."bcdefgh"], source.id);
+  source.layout = 1;
+  removeFromStack(book, source.id, "h");
+  expect(source.layout).toBe(1);
+  expect(book.pages[1].ids).toEqual(["h"]);
+  validate(book);
 });

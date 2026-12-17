@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { Check, Layers, Trash2, Grid2x2, Undo2, X, Images } from "lucide-react";
-import { live, move, changeContents, type Book, type Page } from "./model";
+import { live, move, setTrashed, type Book, type Page } from "./model";
 import { Sheet } from "./Editor";
 import { src } from "./client";
 import type { Edit } from "./history";
@@ -49,6 +49,7 @@ function PageName({
         />
       ) : (
         <button
+          title={page.name || placeholder}
           className={page.name ? "" : "unnamed"}
           onClick={() => setEditing(true)}
         >
@@ -64,7 +65,9 @@ function Grid<T>({
   items,
   size,
   render,
+  footerHeight = 0,
 }: {
+  footerHeight?: number;
   items: T[];
   size: number;
   render: (item: T) => ReactNode;
@@ -104,18 +107,18 @@ function Grid<T>({
       main.removeEventListener("scroll", measure);
     };
   }, [items.length, size]);
+  const compact = size === compactSize;
+  const gap = compact ? 0 : 9;
   // Keep the original thumbnail sizes through the default slider position.
   const minWidth =
     size <= 170
       ? size
-      : 170 + ((size - 170) / 130) * Math.max(0, (view.width - 18) / 2 - 170);
-  const compact = size === compactSize;
-  const gap = compact ? 0 : 18;
+      : 170 + ((size - 170) / 130) * Math.max(0, (view.width - gap) / 2 - 170);
   const cols = Math.max(2, Math.floor((view.width + gap) / (minWidth + gap)));
   const columnWidth = Math.max(1, (view.width + gap) / cols);
   const step = compact ? Math.floor(columnWidth) : columnWidth;
   const inset = compact ? Math.floor((view.width - step * cols) / 2) : 0;
-  const row = step + (compact ? 0 : 38);
+  const row = step + footerHeight;
   const first = Math.floor(view.offset / row) - 2,
     last = Math.ceil((view.offset + view.height) / row) + 2;
   return (
@@ -193,11 +196,7 @@ export function Organizer({
   const numbers = new Map(pages.map((p, i) => [p.id, i + 1]));
   function mark(ids: string[], restore = false) {
     edit((book) => {
-      changeContents(book, () => {
-        for (const id of ids)
-          if (restore) delete book.photos[id].trash;
-          else book.photos[id].trash = "hole";
-      });
+      setTrashed(book, ids, !restore);
     });
     select([]);
   }
@@ -448,7 +447,7 @@ export function Organizer({
             >
               <Layers />
               {ids.length}
-              {ids.length > 6 && size !== compactSize
+              {ids.length > 6 && size >= 210
                 ? " · +" + (ids.length - 6) + " extra"
                 : ""}
             </button>
@@ -584,6 +583,7 @@ export function Organizer({
       )}
       {trash ? (
         <Grid
+          footerHeight={38}
           size={Math.max(110, size)}
           items={b.pages.flatMap((p) =>
             p.ids.filter((id) => b.photos[id].trash).map((id) => ({ id, p })),

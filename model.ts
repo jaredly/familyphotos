@@ -172,6 +172,23 @@ export function move(
       if (!b.pages[i].ids.length) b.pages.splice(i, 1);
   });
 }
+export function removeFromStack(book: Book, pageId: string, photoId: string) {
+  const index = book.pages.findIndex((p) => p.id === pageId);
+  const page = book.pages[index];
+  if (!page) return;
+  const ids = live(book, page);
+  if (ids.length < 2 || !ids.includes(photoId)) return;
+  move(book, [photoId], undefined, book.pages[index + 1]?.id);
+}
+
+export function setTrashed(book: Book, ids: string[], trash: boolean) {
+  changeContents(book, () => {
+    for (const id of ids) {
+      if (trash) book.photos[id].trash = "hole";
+      else delete book.photos[id].trash;
+    }
+  });
+}
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Divider = Rect & { axis: "x" | "y"; index: number; r: number };
 export function geometry(b: Book, p: Page) {
