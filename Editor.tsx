@@ -16,6 +16,10 @@ import {
 import {
   geometry,
   frameCount,
+  gridChoices,
+  snapCenter,
+  snapDivider,
+  activePages,
   rotate,
   palette,
   splitStack,
@@ -35,6 +39,17 @@ import {
 import { src, fonts, warnings } from "./client";
 import type { Edit } from "./history";
 const pct = (x: number) => 100 * x + "%";
+function layoutTitles(count: number) {
+  if (count === 4)
+    return [
+      "2 × 2 grid",
+      "One large, three on the right",
+      "One large, three below",
+    ];
+  const titles = ["Layout 1", "Layout 2"];
+  if (count === 3) titles.push("Vertical thirds", "Horizontal thirds");
+  return titles;
+}
 type Props = {
   b: Book;
   p: Page;
@@ -55,22 +70,29 @@ function swap(edit: Edit, page: string, first: string, second: string) {
     if (a >= 0 && z >= 0) [ids[a], ids[z]] = [ids[z], ids[a]];
   });
 }
-function drag(e: PointerEvent, fn: (dx: number, dy: number) => void) {
+function drag(
+  e: PointerEvent,
+  fn: (dx: number, dy: number, bypass: boolean) => void,
+  onEnd?: () => void,
+) {
   e.preventDefault();
   e.stopPropagation();
   const startX = e.clientX,
     startY = e.clientY;
   function move(m: globalThis.PointerEvent) {
-    fn(m.clientX - startX, m.clientY - startY);
+    fn(m.clientX - startX, m.clientY - startY, m.altKey);
   }
   function stop() {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", stop);
     window.removeEventListener("pointercancel", stop);
+    window.removeEventListener("blur", stop);
+    onEnd?.();
   }
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", stop);
   window.addEventListener("pointercancel", stop);
+  window.addEventListener("blur", stop);
 }
 export function Sheet({
   b,
@@ -91,6 +113,7 @@ export function Sheet({
     H = b.h + 2 * d;
   const ref = useRef<HTMLDivElement>(null);
   const scale = () => ref.current!.clientWidth / W;
+  const [guides, setGuides] = useState<{ x?: number; y?: number }>();
   function update(fn: (p: Page) => void, key: string) {
     edit?.((book) => {
       fn(book.pages.find((q) => q.id === p.id)!);
@@ -118,7 +141,7 @@ export function Sheet({
             : {}
         }
       >
-        {frames.map((f, i) => {
+        {frames.slice(0, ids.length).map((f, i) => {
           const id = ids[i],
             a = b.photos[id],
             c = crop(a, f),
@@ -242,19 +265,18 @@ export function Sheet({
                   [x ? "height" : "width"]: pct(x ? bar.h / H : bar.w / W),
                 }}
                 onPointerDown={(e) => {
-                  const k = scale(),
-                    key = "drag:" + uid();
-                  drag(e, (dx, dy) =>
+                  const extent = x ? b.w : b.h;
+                  const k = ref.current!.getBoundingClientRect()[x ? "width" : "height"] / (x ? W : H);
+                  const key = "drag:" + uid();
+                  drag(e, (dx,dy,bypass) => {
+                    const {ratio,guide} = snapDivider(bar,bars,extent,x ? dx : dy,k,bypass);
+                    setGuides(guide === undefined ? undefined : {[bar.axis]:guide / extent});
                     update((q) => {
                       while (q.ratios.length <= bar.index)
                         q.ratios.push(bars[q.ratios.length].r);
-                      q.ratios[bar.index] = clamp(
-                        bar.r + (x ? dx : dy) / k / (x ? bar.w : bar.h),
-                        0.2,
-                        0.8,
-                      );
-                    }, key),
-                  );
+                      q.ratios[bar.index] = ratio;
+                    }, key);
+                  }, () => setGuides(undefined));
                 }}
               />
             );
@@ -284,20 +306,38 @@ export function Sheet({
             onPointerDown={(e) => {
               if (!edit) return;
               choose?.(t.id);
-              const k = scale(),
-                key = "drag:" + uid();
-              drag(e, (dx, dy) =>
-                update((q) => {
-                  const l = q.text.find((v) => v.id === t.id)!;
-                  l.x = clamp(t.x + dx / k / b.w);
-                  l.y = clamp(t.y + dy / k / b.h);
-                }, key),
+              const bounds = ref.current!.getBoundingClientRect();
+              const width = (bounds.width * b.w) / W,
+                height = (bounds.height * b.h) / H;
+              const key = "drag:" + uid();
+              const visible = geometry({...b,bleed:0},p).frames.slice(0,ids.length);
+              drag(
+                e,
+                (dx, dy, bypass) => {
+                  const rawX = t.x + dx / width, rawY = t.y + dy / height;
+                  const frame = visible.find(f => rawX*b.w >= f.x && rawX*b.w <= f.x+f.w && rawY*b.h >= f.y && rawY*b.h <= f.y+f.h);
+                  const xs = bypass ? [] : [0.5], ys = bypass ? [] : [0.5];
+                  if (frame && !bypass) {
+                    xs.push((frame.x + frame.w/2)/b.w);
+                    ys.push((frame.y + frame.h/2)/b.h);
+                  }
+                  const x = snapCenter(rawX,width,xs), y = snapCenter(rawY,height,ys);
+                  setGuides({x:xs.includes(x) ? x : undefined,y:ys.includes(y) ? y : undefined});
+                  update((q) => {
+                    const l = q.text.find((v) => v.id === t.id)!;
+                    l.x = x;
+                    l.y = y;
+                  }, key);
+                },
+                () => setGuides(undefined),
               );
             }}
           >
             {t.text}
           </span>
         ))}
+        {edit && guides?.x !== undefined && <div className="centerGuide centerX" style={{left:pct((d+guides.x*b.w)/W)}} />}
+        {edit && guides?.y !== undefined && <div className="centerGuide centerY" style={{top:pct((d+guides.y*b.h)/H)}} />}
         {!trim && d > 0 && (
           <div
             className="guide"
@@ -388,7 +428,7 @@ export function Editor({
   back: () => void;
   preview: boolean;
 }) {
-  const pages = printable(b),
+  const pages = preview ? printable(b) : activePages(b),
     index = Math.max(
       0,
       pages.findIndex((p) => p.id === id),
@@ -421,7 +461,7 @@ export function Editor({
     count = frameCount(p, ids.length),
     active = ids.slice(0, count).includes(photo) ? photo : ids[0];
   const pair = preview && spread,
-    start = pair ? index - (index % 2 ? 0 : 1) : index;
+    start = pair ? index - ((index + (b.spreads ? 0 : 1)) % 2) : index;
   const t = p.text.find((t) => t.id === layer);
   const ratio =
     preview && trim ? b.w / b.h : (b.w + 2 * b.bleed) / (b.h + 2 * b.bleed);
@@ -511,7 +551,7 @@ export function Editor({
             <ChevronLeft />
           </button>
           <span>
-            {pair && start > 0 && pages[start + 1]
+            {pair && start >= 0 && pages[start + 1]
               ? start + 1 + " – " + (start + 2)
               : index + 1}{" "}
             / {pages.length}
@@ -575,8 +615,8 @@ export function Editor({
         </div>
         <footer>
           {preview
-            ? "Click Edit to adjust the current page"
-            : "Drag to pan · Scroll to zoom · Drag the move icon to swap"}
+            ? !ids.length ? "Blank page" : "Click Edit to adjust the current page"
+            : "Drag to pan · Scroll to zoom · Drag the move icon to swap · Hold Option to disable snapping"}
           {warning && <strong> · {warning}</strong>}
         </footer>
       </section>
@@ -665,39 +705,37 @@ export function Editor({
           {ids.length > 1 && (
             <>
               <label>Layout</label>
-              {ids.length >= 9 && (
+              {ids.length > 6 && (
                 <div className="row">
-                  {([6, 9, 12] as const)
-                    .filter((n) => n <= ids.length)
-                    .map((n) => (
-                      <button
-                        key={n}
-                        className={count === n ? "dark" : "outline"}
-                        onClick={() =>
-                          update((q) => {
-                            q.capacity = n;
-                            delete q.thirds;
-                            q.layout = 0;
-                            q.ratios = [];
-                          })
-                        }
-                      >
-                        {n} photos
-                      </button>
-                    ))}
+                  {gridChoices(ids.length).map((n) => (
+                    <button
+                      key={n}
+                      className={count === n ? "dark" : "outline"}
+                      onClick={() =>
+                        update((q) => {
+                          q.capacity = n;
+                          delete q.thirds;
+                          q.layout = 0;
+                          q.ratios = [];
+                        })
+                      }
+                    >
+                      {n} slots
+                    </button>
+                  ))}
                 </div>
               )}
+              {count > ids.length && (
+                <small>
+                  {count - ids.length} empty{" "}
+                  {count - ids.length === 1 ? "slot" : "slots"}
+                </small>
+              )}
               <div className="row layouts">
-                {(count === 3 ? [0, 1, 2, 3] : [0, 1]).map((layout) => (
+                {layoutTitles(count).map((title, layout) => (
                   <button
                     key={layout}
-                    title={
-                      layout === 2
-                        ? "Vertical thirds"
-                        : layout === 3
-                          ? "Horizontal thirds"
-                          : "Layout " + (layout + 1)
-                    }
+                    title={title}
                     className={
                       "preset " +
                       (p.layout + (p.thirds ? 2 : 0) === layout
@@ -724,6 +762,7 @@ export function Editor({
                       ).frames.map((f, i) => (
                         <i
                           key={i}
+                          className={i >= ids.length ? "emptySlot" : undefined}
                           style={{
                             left: pct(f.x / b.w),
                             top: pct(f.y / b.h),

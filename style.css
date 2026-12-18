@@ -898,3 +898,71 @@ aside .stackTitle,
 .swatches button:hover {
   transform: scale(1.1);
 }
+.centerGuide {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  background: #00c3ff;
+  box-shadow: 0 0 2px #00374888;
+}
+.centerX {
+  inset: 0 auto 0 50%;
+  width: 1px;
+}
+.centerY {
+  inset: 50% 0 auto 0;
+  height: 1px;
+}
+.preset .emptySlot {
+  background: transparent;
+  border: 1px dashed #9baba2;
+}
+.pairCard {
+  text-align: center;
+}
+.pairSides {
+  display: flex;
+  border-radius: 5px;
+  overflow: hidden;
+  box-shadow: 0 2px 6px #29251a14;
+}
+.pairSide {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  cursor: grab;
+}
+.pairSide > * {
+  pointer-events: none;
+}
+.pairSide + .pairSide {
+  box-shadow: -1px 0 #39342c66;
+  z-index: 1;
+}
+.pairSide.vacant {
+  background: white;
+  color: var(--muted);
+  font-size: 12px;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #cbc9bf;
+  cursor: default;
+}
+.pairGrip {
+  height: 32px;
+  padding: 0 12px;
+  margin: auto;
+  font-size: 12px;
+  cursor: grab;
+  color: var(--muted);
+}
+.pairSide[data-over],
+.pairCard[data-over] .pairSides {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+  position: relative;
+  z-index: 2;
+}
+.pairSide[data-over] .paper {
+  opacity: .65;
+}

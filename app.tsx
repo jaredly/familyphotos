@@ -25,7 +25,7 @@ import { api, exportBook } from "./client";
 import { useBook, type Session } from "./history";
 import { Organizer } from "./Organizer";
 import { Editor } from "./Editor";
-import { pixels, printable } from "./model";
+import { activePages, pixels, printable } from "./model";
 function Brand() {
   return (
     <div className="brand">
@@ -207,7 +207,8 @@ function Welcome({ opened }: { opened: (data: Session) => void }) {
 }
 function Studio({ session, exit }: { session: Session; exit: () => void }) {
   const { book: b, state, edit, travel, status, flush } = useBook(session);
-  const pages = printable(b),
+  const pages = activePages(b),
+    output = printable(b),
     s = session.s;
   const [mode, setMode] = useState("Organize"),
     [id, go] = useState(""),
@@ -246,7 +247,7 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [busy]);
-  const current = pages.find((p) => p.id === id) ?? pages[0];
+  const current = (mode === "Preview" ? output : pages).find((p) => p.id === id) ?? pages[0];
   return (
     <>
       <header>
@@ -474,8 +475,9 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
           {modal === "Export" && (
             <>
               <p>
-                {pages.length} JPEGs · {pixels(b).join(" × ")} px · 300 DPI
+                {output.length} JPEGs · {pixels(b).join(" × ")} px · 300 DPI
               </p>
+              {output.length > pages.length && <p>{output.length - pages.length} blank pages included to preserve spreads.</p>}
               <p>
                 Only photos placed on the page are included. Overflow stays in
                 the book project.

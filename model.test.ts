@@ -2,6 +2,9 @@ import { test, expect } from "bun:test";
 import { produce } from "immer";
 import {
   empty,
+  gridChoices,
+  frameCount,
+  snapCenter,
   placed,
   splitStack,
   rotate,
@@ -219,4 +222,69 @@ test("split at the hovered boundary preserves order, gaps and trashed entries", 
     expect(frames[0].h).toBeCloseTo(layout === 1 ? (8 - 2 * p.gap) / 3 : 8);
     validate(b);
   }
+});
+
+test("four-photo layouts put a strip of three below or beside the first photo", () => {
+  const b = sample(),
+    p = b.pages[0];
+  move(b, [..."bcd"], p.id);
+  p.border = true;
+  p.gap = 0.1;
+  for (const below of [true, false]) {
+    p.layout = below ? 0 : 1;
+    p.thirds = below;
+    p.ratios = [0.65];
+    const {
+      frames: [large, ...strip],
+      bars,
+    } = geometry(b, p);
+    const span = below ? "w" : "h",
+      depth = below ? "h" : "w";
+    expect(large[span]).toBeCloseTo(b[span]);
+    expect(large[depth]).toBeCloseTo((b[depth] - p.gap) * 0.65);
+    expect(bars).toHaveLength(3);
+    expect(strip).toHaveLength(3);
+    for (const f of strip) {
+      expect(f[below ? "y" : "x"]).toBeCloseTo(large[depth] + p.gap);
+      expect(f[span]).toBeCloseTo((b[span] - 2 * p.gap) / 3);
+    }
+    validate(JSON.parse(JSON.stringify(b)));
+  }
+});
+
+test("partially filled grids separate slot count from printable images", () => {
+  const b = sample();
+  for (const path of "ijkl") b.photos[path] = { ...b.photos.a, path };
+  for (const total of [6, 7, 8, 9, 10, 11, 12]) {
+    const p = page(Object.keys(b.photos).slice(0, total));
+    expect(gridChoices(total)).toEqual(
+      total === 6 ? [6] : total <= 9 ? [6, 9] : [6, 9, 12],
+    );
+    for (const capacity of gridChoices(total)) {
+      p.capacity = capacity;
+      expect(frameCount(p, total)).toBe(capacity);
+      expect(geometry(b, p).frames).toHaveLength(capacity);
+      expect(placed(b, p)).toEqual(p.ids.slice(0, capacity));
+    }
+  }
+});
+test("a photo filling an empty slot keeps existing dividers", () => {
+  const b = sample();
+  const source = b.pages[0];
+  move(b, [..."bcdefg"], source.id);
+  source.capacity = 9;
+  source.layout = 1;
+  source.ratios = [0.45];
+  move(b, ["h"], source.id);
+  expect(source.ratios).toEqual([0.45]);
+  expect(source.layout).toBe(1);
+  expect(placed(b, source)).toHaveLength(8);
+  expect(geometry(b, source).frames).toHaveLength(9);
+});
+test("text snaps independently within six screen pixels of the center", () => {
+  expect(snapCenter(0.51, 500)).toBe(0.5);
+  expect(snapCenter(0.49, 500)).toBe(0.5);
+  expect(snapCenter(0.51, 1000)).toBe(0.51);
+  expect(snapCenter(-0.1, 500)).toBe(0);
+  expect(snapCenter(1.2, 500)).toBe(1);
 });

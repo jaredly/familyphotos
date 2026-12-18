@@ -41,6 +41,7 @@ export type Book = {
   bleed: number;
   photos: Record<string, Photo>;
   pages: Page[];
+  spreads?: { firstRight: boolean; blanks: number[] };
 };
 export const uid = () => crypto.randomUUID();
 export const page = (ids: string[]): Page => ({
@@ -71,10 +72,14 @@ export const palette = {
   Slate: "#36434b",
   Forest: "#253e34",
 };
+export function gridChoices(total: number) {
+  return ([6, 9, 12] as const).filter((n) => n === 6 || total > n - 3);
+}
+// A partially full grid still has all its frames. Only occupied frames print photos.
 export function frameCount(p: Page, total: number) {
-  if (total >= 12 && p.capacity === 12) return 12;
-  if (total >= 9 && (p.capacity ?? 6) >= 9) return 9;
-  return Math.min(total, 6);
+  if (total <= 6) return total;
+  const choices = gridChoices(total);
+  return Math.min(choices[choices.length - 1], p.capacity ?? 6);
 }
 export function placed(b: Book, p: Page) {
   const ids = live(b, p);
@@ -101,9 +106,61 @@ export function splitStack(book: Book, pageId: string, before: string) {
     book.pages.splice(i + 1, 0, next);
   });
 }
-export const printable = (b: Book) => b.pages.filter((p) => live(b, p).length);
+export const activePages = (b: Book) => b.pages.filter((p) => live(b, p).length);
+
+// Keep page order in one place. Only the positions of blank sides need saving.
+export function spreadSlots(b: Book): (Page | null)[] {
+  const pages = activePages(b);
+  if (!b.spreads) return pages;
+  const blanks = new Set(b.spreads.blanks);
+  let next = 0;
+  const slots = Array.from({length: pages.length + blanks.size}, (_, i) =>
+    blanks.has(i) ? null : pages[next++]);
+  if (slots.length % 2) slots.push(null);
+  return slots;
+}
+function saveBlanks(b: Book, slots: (Page | null)[]) {
+  b.spreads!.blanks = slots.flatMap((p,i) => p ? [] : [i]);
+}
+export function reflowSpreads(b: Book, firstRight = b.spreads?.firstRight ?? true) {
+  b.spreads = {firstRight, blanks: firstRight ? [0] : []};
+}
+export function moveSpread(b: Book, from: number, to: number, whole: boolean) {
+  if (!b.spreads || from === to) return;
+  const slots = spreadSlots(b);
+  if (whole) {
+    const pair = slots.splice(from * 2, 2);
+    slots.splice(to * 2, 0, ...pair);
+  } else {
+    if (!slots[from]) return;
+    if (to >= slots.length) slots.push(null, null);
+    [slots[from], slots[to]] = [slots[to], slots[from]];
+  }
+  saveBlanks(b, slots);
+  const ordered = slots.filter((p): p is Page => !!p);
+  let i = 0;
+  b.pages = b.pages.map(p => live(b,p).length ? ordered[i++] : p);
+}
+export function printable(b: Book): Page[] {
+  return spreadSlots(b).map((p,i) => p ?? {...page([]), id: "blank-" + i});
+}
 export const clamp = (v: number, min = 0, max = 1) =>
   Math.max(min, Math.min(max, v));
+// Use a screen-space radius so snapping feels the same at every page size.
+export function nearestGuide(position: number, scale: number, targets: number[]) {
+  let distance = 6, guide: number | undefined;
+  for (const target of targets) {
+    const delta = Math.abs(position * scale - target * scale);
+    if (delta <= distance) {
+      distance = delta;
+      guide = target;
+    }
+  }
+  return guide;
+}
+export function snapCenter(position: number, extentPx: number, targets = [0.5]) {
+  return nearestGuide(position, extentPx, targets) ?? clamp(position);
+}
 export const pixels = (b: Book) =>
   [b.w, b.h].map((v) => Math.round((v + 2 * b.bleed) * 300));
 export function validate(b: Book) {
@@ -172,13 +229,44 @@ export function validate(b: Book) {
   }
   if (seen.size !== Object.keys(b.photos).length)
     throw Error("Unassigned photo");
+  if (b.spreads !== undefined) {
+    const {blanks, firstRight} = b.spreads;
+    if (typeof firstRight !== "boolean" || !Array.isArray(blanks) ||
+        new Set(blanks).size !== blanks.length) throw Error("Invalid spreads");
+    const length = activePages(b).length + blanks.length;
+    if (blanks.some(i => !Number.isInteger(i) || i < 0 || i >= length))
+      throw Error("Invalid blank position");
+  }
 }
 // Keep trashed entries in sequence even after compaction, so restore order is unambiguous.
 export function changeContents(b: Book, fn: () => void) {
-  const counts = new Map(b.pages.map((p) => [p.id, placed(b, p).length]));
+  const before = b.spreads && spreadSlots(b);
+  const counts = new Map(
+    b.pages.map((p) => [p.id, frameCount(p, live(b, p).length)]),
+  );
   fn();
+  if (before) {
+    const pages = activePages(b);
+    const active = new Set(pages.map(p => p.id));
+    const previous = new Set(before.map(p => p?.id));
+    const slots = before.map(p => p && active.has(p.id) ? p : null);
+    // Removed pages leave holes. Insert new pages beside their source,
+    // allocating a whole spread when there is no adjacent opening.
+    let cursor = 0;
+    for (const p of pages) {
+      if (!previous.has(p.id)) {
+        if (cursor === 0 && b.spreads!.firstRight && !slots[0]) cursor++;
+        if (slots[cursor]) slots.splice(cursor,0,null,null);
+        slots[cursor++] = p;
+      } else {
+        while (!slots[cursor]) cursor++;
+        cursor++;
+      }
+    }
+    saveBlanks(b,slots);
+  }
   for (const p of b.pages) {
-    const count = placed(b, p).length;
+    const count = frameCount(p, live(b, p).length);
     if (count && counts.get(p.id) && count !== counts.get(p.id)) {
       p.layout = 0;
       delete p.thirds;
@@ -242,9 +330,22 @@ export function setTrashed(book: Book, ids: string[], trash: boolean) {
   });
 }
 export type Rect = { x: number; y: number; w: number; h: number };
-export type Divider = Rect & { axis: "x" | "y"; index: number; r: number };
+export type Divider = Rect & { axis: "x" | "y"; index: number; r: number; usable: number };
+export function snapDivider(bar: Divider, bars: Divider[], extent: number, delta: number, scale: number, bypass: boolean) {
+  const axis = bar.axis, cross = axis === "x" ? "y" : "x", size = axis === "x" ? "h" : "w";
+  const origin = bar[axis] - bar.usable * bar.r;
+  const targets = [extent / 3, extent / 2, 2 * extent / 3];
+  for (const other of bars) {
+    if (axis === other.axis && (other[cross] >= bar[cross] + bar[size] - 1e-8 ||
+        bar[cross] >= other[cross] + other[size] - 1e-8)) targets.push(other[axis]);
+  }
+  const pos = bar[axis] + delta / scale;
+  const guide = bypass ? undefined : nearestGuide(pos, scale,
+    targets.filter(v => v >= origin + 0.2 * bar.usable && v <= origin + 0.8 * bar.usable));
+  return {guide, ratio: clamp(((guide ?? pos) - origin) / bar.usable, 0.2, 0.8)};
+}
 export function geometry(b: Book, p: Page) {
-  const n = placed(b, p).length,
+  const n = frameCount(p, live(b, p).length),
     frames: Rect[] = [],
     bars: Divider[] = [];
   const gap = p.border ? Math.min(p.gap, Math.min(b.w, b.h) / 12) : 0;
@@ -253,7 +354,7 @@ export function geometry(b: Book, p: Page) {
     1: [1],
     2: [1, 1],
     3: p.thirds ? [1, 1, 1] : [1, 2],
-    4: p.layout ? [1, 3] : [2, 2],
+    4: p.layout || p.thirds ? [1, 3] : [2, 2],
     5: p.layout ? [1, 2, 2] : [2, 3],
     6: [3, 3],
     9: [3, 3, 3],
@@ -272,7 +373,7 @@ export function geometry(b: Book, p: Page) {
     const usable = box[dim] - gap * (parts.length - 1);
     const r = clamp(p.ratios[index] ?? 1 / parts.length, 0.2, 0.8);
     const cut = usable * r;
-    bars.push({ ...box, index, axis, r, [axis]: box[axis] + cut + gap / 2 });
+    bars.push({ ...box, index, axis, r, usable, [axis]: box[axis] + cut + gap / 2 });
     split({ ...box, [dim]: cut }, [parts[0]], horizontal);
     split(
       { ...box, [axis]: box[axis] + cut + gap, [dim]: box[dim] - cut - gap },

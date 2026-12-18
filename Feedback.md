@@ -1,8 +1,0 @@
-- set image gap/background color per-page (from a few presets, black, white, sepia, idk)
-- allow rotating an image
-- on the edit page, have a 'split stack' thing appear on-hover between images in the right sidebar
-- on the edit page, the stack title should be editable (click and it becomes an input)
-- there should be a 9 & 12 layout
-- on the edit screen, I should be able to right-click a photo in the main section & delete or remove from stack
-- text on a stack should have an optional (outline) or (shadow), with configurable color (also from a small palette)
-- let's add a 3- layout that's just direct thirds (horizontal or vertical)
