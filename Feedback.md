@@ -1,7 +1,8 @@
-- only open the little stack editor if I click the "layers icon #" badge thing. clicking the name of the stack should allow me to edit the name right there, with a simple little input that saves on blur or escape key
-    - clicking the image should take you to the edit screen, so we don't need the pencil icon
-- the default name "Page 9" etc. should be gray text. only explicitly named stacks should be normal black
-- the 'hold v' fullscreen preview is somehow not even full height, and only 1/4 width of the screen
-- ok 'x while hover' should actually be 'check/uncheck', and 'backspace while hover' should delete
-- if there are multiple selected items, pressing 'escape' should deselect everything
-- let's make a 'most-zoomed-out' level that ditches the padding between photos and also doesn't show stack titles. so we can fit even more across.
+- set image gap/background color per-page (from a few presets, black, white, sepia, idk)
+- allow rotating an image
+- on the edit page, have a 'split stack' thing appear on-hover between images in the right sidebar
+- on the edit page, the stack title should be editable (click and it becomes an input)
+- there should be a 9 & 12 layout
+- on the edit screen, I should be able to right-click a photo in the main section & delete or remove from stack
+- text on a stack should have an optional (outline) or (shadow), with configurable color (also from a small palette)
+- let's add a 3- layout that's just direct thirds (horizontal or vertical)
