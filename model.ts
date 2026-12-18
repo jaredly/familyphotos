@@ -44,8 +44,8 @@ export type Book = {
   spreads?: { firstRight: boolean; blanks: number[] };
 };
 export const uid = () => crypto.randomUUID();
-export const page = (ids: string[]): Page => ({
-  id: uid(),
+export const page = (ids: string[], id: string = uid()): Page => ({
+  id,
   name: "",
   ids,
   layout: 0,
@@ -106,7 +106,8 @@ export function splitStack(book: Book, pageId: string, before: string) {
     book.pages.splice(i + 1, 0, next);
   });
 }
-export const activePages = (b: Book) => b.pages.filter((p) => live(b, p).length);
+export const activePages = (b: Book) =>
+  b.pages.filter((p) => live(b, p).length);
 
 // Keep page order in one place. Only the positions of blank sides need saving.
 export function spreadSlots(b: Book): (Page | null)[] {
@@ -114,16 +115,20 @@ export function spreadSlots(b: Book): (Page | null)[] {
   if (!b.spreads) return pages;
   const blanks = new Set(b.spreads.blanks);
   let next = 0;
-  const slots = Array.from({length: pages.length + blanks.size}, (_, i) =>
-    blanks.has(i) ? null : pages[next++]);
+  const slots = Array.from({ length: pages.length + blanks.size }, (_, i) =>
+    blanks.has(i) ? null : pages[next++],
+  );
   if (slots.length % 2) slots.push(null);
   return slots;
 }
 function saveBlanks(b: Book, slots: (Page | null)[]) {
-  b.spreads!.blanks = slots.flatMap((p,i) => p ? [] : [i]);
+  b.spreads!.blanks = slots.flatMap((p, i) => (p ? [] : [i]));
 }
-export function reflowSpreads(b: Book, firstRight = b.spreads?.firstRight ?? true) {
-  b.spreads = {firstRight, blanks: firstRight ? [0] : []};
+export function reflowSpreads(
+  b: Book,
+  firstRight = b.spreads?.firstRight ?? true,
+) {
+  b.spreads = { firstRight, blanks: firstRight ? [0] : [] };
 }
 export function moveSpread(b: Book, from: number, to: number, whole: boolean) {
   if (!b.spreads || from === to) return;
@@ -139,16 +144,21 @@ export function moveSpread(b: Book, from: number, to: number, whole: boolean) {
   saveBlanks(b, slots);
   const ordered = slots.filter((p): p is Page => !!p);
   let i = 0;
-  b.pages = b.pages.map(p => live(b,p).length ? ordered[i++] : p);
+  b.pages = b.pages.map((p) => (live(b, p).length ? ordered[i++] : p));
 }
 export function printable(b: Book): Page[] {
-  return spreadSlots(b).map((p,i) => p ?? {...page([]), id: "blank-" + i});
+  return spreadSlots(b).map((p, i) => p ?? page([], "blank-" + i));
 }
 export const clamp = (v: number, min = 0, max = 1) =>
   Math.max(min, Math.min(max, v));
 // Use a screen-space radius so snapping feels the same at every page size.
-export function nearestGuide(position: number, scale: number, targets: number[]) {
-  let distance = 6, guide: number | undefined;
+export function nearestGuide(
+  position: number,
+  scale: number,
+  targets: number[],
+) {
+  let distance = 6,
+    guide: number | undefined;
   for (const target of targets) {
     const delta = Math.abs(position * scale - target * scale);
     if (delta <= distance) {
@@ -158,7 +168,11 @@ export function nearestGuide(position: number, scale: number, targets: number[])
   }
   return guide;
 }
-export function snapCenter(position: number, extentPx: number, targets = [0.5]) {
+export function snapCenter(
+  position: number,
+  extentPx: number,
+  targets = [0.5],
+) {
   return nearestGuide(position, extentPx, targets) ?? clamp(position);
 }
 export const pixels = (b: Book) =>
@@ -230,11 +244,15 @@ export function validate(b: Book) {
   if (seen.size !== Object.keys(b.photos).length)
     throw Error("Unassigned photo");
   if (b.spreads !== undefined) {
-    const {blanks, firstRight} = b.spreads;
-    if (typeof firstRight !== "boolean" || !Array.isArray(blanks) ||
-        new Set(blanks).size !== blanks.length) throw Error("Invalid spreads");
+    const { blanks, firstRight } = b.spreads;
+    if (
+      typeof firstRight !== "boolean" ||
+      !Array.isArray(blanks) ||
+      new Set(blanks).size !== blanks.length
+    )
+      throw Error("Invalid spreads");
     const length = activePages(b).length + blanks.length;
-    if (blanks.some(i => !Number.isInteger(i) || i < 0 || i >= length))
+    if (blanks.some((i) => !Number.isInteger(i) || i < 0 || i >= length))
       throw Error("Invalid blank position");
   }
 }
@@ -247,23 +265,23 @@ export function changeContents(b: Book, fn: () => void) {
   fn();
   if (before) {
     const pages = activePages(b);
-    const active = new Set(pages.map(p => p.id));
-    const previous = new Set(before.map(p => p?.id));
-    const slots = before.map(p => p && active.has(p.id) ? p : null);
+    const active = new Set(pages.map((p) => p.id));
+    const previous = new Set(before.map((p) => p?.id));
+    const slots = before.map((p) => (p && active.has(p.id) ? p : null));
     // Removed pages leave holes. Insert new pages beside their source,
     // allocating a whole spread when there is no adjacent opening.
     let cursor = 0;
     for (const p of pages) {
       if (!previous.has(p.id)) {
         if (cursor === 0 && b.spreads!.firstRight && !slots[0]) cursor++;
-        if (slots[cursor]) slots.splice(cursor,0,null,null);
+        if (slots[cursor]) slots.splice(cursor, 0, null, null);
         slots[cursor++] = p;
       } else {
-        while (!slots[cursor]) cursor++;
+        while (cursor < slots.length && !slots[cursor]) cursor++;
         cursor++;
       }
     }
-    saveBlanks(b,slots);
+    saveBlanks(b, slots);
   }
   for (const p of b.pages) {
     const count = frameCount(p, live(b, p).length);
@@ -330,19 +348,48 @@ export function setTrashed(book: Book, ids: string[], trash: boolean) {
   });
 }
 export type Rect = { x: number; y: number; w: number; h: number };
-export type Divider = Rect & { axis: "x" | "y"; index: number; r: number; usable: number };
-export function snapDivider(bar: Divider, bars: Divider[], extent: number, delta: number, scale: number, bypass: boolean) {
-  const axis = bar.axis, cross = axis === "x" ? "y" : "x", size = axis === "x" ? "h" : "w";
+export type Divider = Rect & {
+  axis: "x" | "y";
+  index: number;
+  r: number;
+  usable: number;
+};
+export function snapDivider(
+  bar: Divider,
+  bars: Divider[],
+  extent: number,
+  delta: number,
+  scale: number,
+  bypass: boolean,
+) {
+  const axis = bar.axis,
+    cross = axis === "x" ? "y" : "x",
+    size = axis === "x" ? "h" : "w";
   const origin = bar[axis] - bar.usable * bar.r;
-  const targets = [extent / 3, extent / 2, 2 * extent / 3];
+  const targets = [extent / 3, extent / 2, (2 * extent) / 3];
   for (const other of bars) {
-    if (axis === other.axis && (other[cross] >= bar[cross] + bar[size] - 1e-8 ||
-        bar[cross] >= other[cross] + other[size] - 1e-8)) targets.push(other[axis]);
+    if (
+      axis === other.axis &&
+      (other[cross] >= bar[cross] + bar[size] - 1e-8 ||
+        bar[cross] >= other[cross] + other[size] - 1e-8)
+    )
+      targets.push(other[axis]);
   }
   const pos = bar[axis] + delta / scale;
-  const guide = bypass ? undefined : nearestGuide(pos, scale,
-    targets.filter(v => v >= origin + 0.2 * bar.usable && v <= origin + 0.8 * bar.usable));
-  return {guide, ratio: clamp(((guide ?? pos) - origin) / bar.usable, 0.2, 0.8)};
+  const guide = bypass
+    ? undefined
+    : nearestGuide(
+        pos,
+        scale,
+        targets.filter(
+          (v) =>
+            v >= origin + 0.2 * bar.usable && v <= origin + 0.8 * bar.usable,
+        ),
+      );
+  return {
+    guide,
+    ratio: clamp(((guide ?? pos) - origin) / bar.usable, 0.2, 0.8),
+  };
 }
 export function geometry(b: Book, p: Page) {
   const n = frameCount(p, live(b, p).length),
@@ -373,7 +420,14 @@ export function geometry(b: Book, p: Page) {
     const usable = box[dim] - gap * (parts.length - 1);
     const r = clamp(p.ratios[index] ?? 1 / parts.length, 0.2, 0.8);
     const cut = usable * r;
-    bars.push({ ...box, index, axis, r, usable, [axis]: box[axis] + cut + gap / 2 });
+    bars.push({
+      ...box,
+      index,
+      axis,
+      r,
+      usable,
+      [axis]: box[axis] + cut + gap / 2,
+    });
     split({ ...box, [dim]: cut }, [parts[0]], horizontal);
     split(
       { ...box, [axis]: box[axis] + cut + gap, [dim]: box[dim] - cut - gap },

@@ -19,7 +19,6 @@ import {
   gridChoices,
   snapCenter,
   snapDivider,
-  activePages,
   rotate,
   palette,
   splitStack,
@@ -266,17 +265,35 @@ export function Sheet({
                 }}
                 onPointerDown={(e) => {
                   const extent = x ? b.w : b.h;
-                  const k = ref.current!.getBoundingClientRect()[x ? "width" : "height"] / (x ? W : H);
+                  const k =
+                    ref.current!.getBoundingClientRect()[
+                      x ? "width" : "height"
+                    ] / (x ? W : H);
                   const key = "drag:" + uid();
-                  drag(e, (dx,dy,bypass) => {
-                    const {ratio,guide} = snapDivider(bar,bars,extent,x ? dx : dy,k,bypass);
-                    setGuides(guide === undefined ? undefined : {[bar.axis]:guide / extent});
-                    update((q) => {
-                      while (q.ratios.length <= bar.index)
-                        q.ratios.push(bars[q.ratios.length].r);
-                      q.ratios[bar.index] = ratio;
-                    }, key);
-                  }, () => setGuides(undefined));
+                  drag(
+                    e,
+                    (dx, dy, bypass) => {
+                      const { ratio, guide } = snapDivider(
+                        bar,
+                        bars,
+                        extent,
+                        x ? dx : dy,
+                        k,
+                        bypass,
+                      );
+                      setGuides(
+                        guide === undefined
+                          ? undefined
+                          : { [bar.axis]: guide / extent },
+                      );
+                      update((q) => {
+                        while (q.ratios.length <= bar.index)
+                          q.ratios.push(bars[q.ratios.length].r);
+                        q.ratios[bar.index] = ratio;
+                      }, key);
+                    },
+                    () => setGuides(undefined),
+                  );
                 }}
               />
             );
@@ -310,19 +327,34 @@ export function Sheet({
               const width = (bounds.width * b.w) / W,
                 height = (bounds.height * b.h) / H;
               const key = "drag:" + uid();
-              const visible = geometry({...b,bleed:0},p).frames.slice(0,ids.length);
+              const visible = geometry({ ...b, bleed: 0 }, p).frames.slice(
+                0,
+                ids.length,
+              );
               drag(
                 e,
                 (dx, dy, bypass) => {
-                  const rawX = t.x + dx / width, rawY = t.y + dy / height;
-                  const frame = visible.find(f => rawX*b.w >= f.x && rawX*b.w <= f.x+f.w && rawY*b.h >= f.y && rawY*b.h <= f.y+f.h);
-                  const xs = bypass ? [] : [0.5], ys = bypass ? [] : [0.5];
+                  const rawX = t.x + dx / width,
+                    rawY = t.y + dy / height;
+                  const frame = visible.find(
+                    (f) =>
+                      rawX * b.w >= f.x &&
+                      rawX * b.w <= f.x + f.w &&
+                      rawY * b.h >= f.y &&
+                      rawY * b.h <= f.y + f.h,
+                  );
+                  const xs = bypass ? [] : [0.5],
+                    ys = bypass ? [] : [0.5];
                   if (frame && !bypass) {
-                    xs.push((frame.x + frame.w/2)/b.w);
-                    ys.push((frame.y + frame.h/2)/b.h);
+                    xs.push((frame.x + frame.w / 2) / b.w);
+                    ys.push((frame.y + frame.h / 2) / b.h);
                   }
-                  const x = snapCenter(rawX,width,xs), y = snapCenter(rawY,height,ys);
-                  setGuides({x:xs.includes(x) ? x : undefined,y:ys.includes(y) ? y : undefined});
+                  const x = snapCenter(rawX, width, xs),
+                    y = snapCenter(rawY, height, ys);
+                  setGuides({
+                    x: xs.includes(x) ? x : undefined,
+                    y: ys.includes(y) ? y : undefined,
+                  });
                   update((q) => {
                     const l = q.text.find((v) => v.id === t.id)!;
                     l.x = x;
@@ -336,8 +368,18 @@ export function Sheet({
             {t.text}
           </span>
         ))}
-        {edit && guides?.x !== undefined && <div className="centerGuide centerX" style={{left:pct((d+guides.x*b.w)/W)}} />}
-        {edit && guides?.y !== undefined && <div className="centerGuide centerY" style={{top:pct((d+guides.y*b.h)/H)}} />}
+        {edit && guides?.x !== undefined && (
+          <div
+            className="centerGuide centerX"
+            style={{ left: pct((d + guides.x * b.w) / W) }}
+          />
+        )}
+        {edit && guides?.y !== undefined && (
+          <div
+            className="centerGuide centerY"
+            style={{ top: pct((d + guides.y * b.h) / H) }}
+          />
+        )}
         {!trim && d > 0 && (
           <div
             className="guide"
@@ -428,7 +470,8 @@ export function Editor({
   back: () => void;
   preview: boolean;
 }) {
-  const pages = preview ? printable(b) : activePages(b),
+  const output = printable(b),
+    pages = preview ? output : output.filter((p) => p.ids.length),
     index = Math.max(
       0,
       pages.findIndex((p) => p.id === id),
@@ -457,11 +500,20 @@ export function Editor({
     };
   }, [menu]);
   if (!p) return <button onClick={back}>Back to organizer</button>;
+  const number = output.indexOf(p) + 1;
   const ids = live(b, p),
     count = frameCount(p, ids.length),
     active = ids.slice(0, count).includes(photo) ? photo : ids[0];
   const pair = preview && spread,
     start = pair ? index - ((index + (b.spreads ? 0 : 1)) % 2) : index;
+  function navigate(to: number) {
+    const next = pages[to];
+    if (pair && b.spreads && !next.ids.length) {
+      const facing = pages[to ^ 1];
+      if (facing?.ids.length) return go(facing.id);
+    }
+    go(next.id);
+  }
   const t = p.text.find((t) => t.id === layer);
   const ratio =
     preview && trim ? b.w / b.h : (b.w + 2 * b.bleed) / (b.h + 2 * b.bleed);
@@ -546,19 +598,19 @@ export function Editor({
           <div className="flex" />
           <button
             disabled={start <= 0}
-            onClick={() => go(pages[Math.max(0, start - 1)].id)}
+            onClick={() => navigate(Math.max(0, start - 1))}
           >
             <ChevronLeft />
           </button>
           <span>
             {pair && start >= 0 && pages[start + 1]
               ? start + 1 + " – " + (start + 2)
-              : index + 1}{" "}
-            / {pages.length}
+              : number}{" "}
+            / {output.length}
           </span>
           <button
             disabled={!pages[start + (pair ? 2 : 1)]}
-            onClick={() => go(pages[start + (pair ? 2 : 1)].id)}
+            onClick={() => navigate(start + (pair ? 2 : 1))}
           >
             <ChevronRight />
           </button>
@@ -615,7 +667,9 @@ export function Editor({
         </div>
         <footer>
           {preview
-            ? !ids.length ? "Blank page" : "Click Edit to adjust the current page"
+            ? !ids.length
+              ? "Blank page"
+              : "Click Edit to adjust the current page"
             : "Drag to pan · Scroll to zoom · Drag the move icon to swap · Hold Option to disable snapping"}
           {warning && <strong> · {warning}</strong>}
         </footer>
@@ -624,7 +678,7 @@ export function Editor({
         <aside key={p.id}>
           <StackTitle
             page={p}
-            number={index + 1}
+            number={number}
             save={(name) =>
               update((q) => {
                 q.name = name;

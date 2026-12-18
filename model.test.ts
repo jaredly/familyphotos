@@ -5,6 +5,9 @@ import {
   gridChoices,
   frameCount,
   snapCenter,
+  snapDivider,
+  reflowSpreads,
+  moveSpread,
   placed,
   splitStack,
   rotate,
@@ -287,4 +290,66 @@ test("text snaps independently within six screen pixels of the center", () => {
   expect(snapCenter(0.51, 1000)).toBe(0.51);
   expect(snapCenter(-0.1, 500)).toBe(0);
   expect(snapCenter(1.2, 500)).toBe(1);
+});
+
+test("spreads keep blank sides across swaps, whole spread moves and saves", () => {
+  const b = sample();
+  const order = (book: typeof b) =>
+    printable(book)
+      .map((p) => p.ids[0] ?? "-")
+      .join("");
+  expect(order(b)).toBe("abcdefgh");
+  reflowSpreads(b);
+  expect(order(b)).toBe("-abcdefgh-");
+  moveSpread(b, 2, 9, false);
+  expect(order(b)).toBe("-a-cdefghb");
+  moveSpread(b, 1, 4, false);
+  expect(order(b)).toBe("-d-caefghb");
+  moveSpread(b, 1, 3, true);
+  expect(order(b)).toBe("-daefg-chb");
+  moveSpread(b, 4, 11, false);
+  expect(order(b)).toBe("-dae-g-chb-f");
+  const saved = JSON.parse(JSON.stringify(b));
+  validate(saved);
+  expect(order(saved)).toBe(order(b));
+  reflowSpreads(b, false);
+  expect(order(b)).toBe("daegchbf");
+  moveSpread(b, 1, 0, false);
+  expect(order(b)).toBe("adegchbf");
+});
+test("trash, restore and stacking leave unrelated spreads intact", () => {
+  const b = sample();
+  reflowSpreads(b);
+  const order = () =>
+    printable(b)
+      .map((p) => live(b, p)[0] ?? "-")
+      .join("");
+  setTrashed(b, ["d"], true);
+  expect(order()).toBe("-abc-efgh-");
+  setTrashed(b, ["d"], false);
+  expect(order()).toBe("-abcdefgh-");
+  move(b, ["c"], b.pages[1].id);
+  expect(order()).toBe("-ab-defgh-");
+  removeFromStack(b, b.pages[1].id, "c");
+  expect(order()).toBe("-abcdefgh-");
+  validate(b);
+});
+test("dividers snap in page coordinates and align across rows with gaps", () => {
+  const b = sample(),
+    p = b.pages[0];
+  move(b, ["b", "c", "d"], p.id);
+  p.ratios = [0.5, 0.4, 0.5];
+  p.border = true;
+  const { bars } = geometry(b, p);
+  const bar = bars[2];
+  for (const target of [b.w / 3, b.w / 2, (2 * b.w) / 3, bars[1].x]) {
+    const delta = (target - bar.x) * 100 + 3;
+    const snap = snapDivider(bar, bars, b.w, delta, 100, false);
+    expect(snap.guide).toBeCloseTo(target);
+    p.ratios[2] = snap.ratio;
+    expect(geometry(b, p).bars[2].x).toBeCloseTo(target);
+    expect(snapDivider(bar, bars, b.w, delta, 100, true).guide).toBeUndefined();
+  }
+  expect(snapCenter(0.254, 800, [0.25, 0.5])).toBe(0.25);
+  expect(snapCenter(0.254, 800, [])).toBe(0.254);
 });

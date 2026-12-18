@@ -210,6 +210,7 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
   const pages = activePages(b),
     output = printable(b),
     s = session.s;
+  const blankCount = output.length - pages.length;
   const [mode, setMode] = useState("Organize"),
     [id, go] = useState(""),
     [trash, setTrash] = useState(false);
@@ -247,7 +248,8 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [busy]);
-  const current = (mode === "Preview" ? output : pages).find((p) => p.id === id) ?? pages[0];
+  const current =
+    (mode === "Preview" ? output : pages).find((p) => p.id === id) ?? pages[0];
   return (
     <>
       <header>
@@ -271,7 +273,10 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
             <button
               key={v}
               className={mode === v ? "selected" : ""}
-              disabled={i > 0 && !pages.length}
+              disabled={
+                (i > 0 && !pages.length) ||
+                (v === "Edit" && !current?.ids.length)
+              }
               onClick={() => {
                 setMode(v);
                 setTrash(false);
@@ -477,7 +482,12 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
               <p>
                 {output.length} JPEGs · {pixels(b).join(" × ")} px · 300 DPI
               </p>
-              {output.length > pages.length && <p>{output.length - pages.length} blank pages included to preserve spreads.</p>}
+              {blankCount > 0 && (
+                <p>
+                  {blankCount} blank {blankCount === 1 ? "page" : "pages"}{" "}
+                  included to preserve spreads.
+                </p>
+              )}
               <p>
                 Only photos placed on the page are included. Overflow stays in
                 the book project.

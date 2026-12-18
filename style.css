@@ -964,5 +964,5 @@ aside .stackTitle,
   z-index: 2;
 }
 .pairSide[data-over] .paper {
-  opacity: .65;
+  opacity: 0.65;
 }

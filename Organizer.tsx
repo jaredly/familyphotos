@@ -6,9 +6,21 @@ import {
   type DragEvent,
   type ReactNode,
 } from "react";
-import { GripHorizontal, Check, Layers, Trash2, Grid2x2, Undo2, X, Images } from "lucide-react";
 import {
-  frameCount, spreadSlots, reflowSpreads, moveSpread,
+  GripHorizontal,
+  Check,
+  Layers,
+  Trash2,
+  Grid2x2,
+  Undo2,
+  X,
+  Images,
+} from "lucide-react";
+import {
+  frameCount,
+  spreadSlots,
+  reflowSpreads,
+  moveSpread,
   live,
   move,
   setTrashed,
@@ -123,11 +135,14 @@ function Grid<T>({
     size <= 170
       ? size
       : 170 + ((size - 170) / 130) * Math.max(0, (view.width - gap) / 2 - 170);
-  const cols = spreadRatio ? Math.max(1,Math.floor((view.width + gap)/(2 * minWidth + gap))) : Math.max(2, Math.floor((view.width + gap) / (minWidth + gap)));
+  const cols = spreadRatio
+    ? Math.max(1, Math.floor((view.width + gap) / (2 * minWidth + gap)))
+    : Math.max(2, Math.floor((view.width + gap) / (minWidth + gap)));
   const columnWidth = Math.max(1, (view.width + gap) / cols);
   const step = compact ? Math.floor(columnWidth) : columnWidth;
   const inset = compact ? Math.floor((view.width - step * cols) / 2) : 0;
-  const row = (spreadRatio ? (step-gap)/spreadRatio + gap : step) + footerHeight;
+  const row =
+    (spreadRatio ? (step - gap) / spreadRatio + gap : step) + footerHeight;
   const first = Math.floor(view.offset / row) - 2,
     last = Math.ceil((view.offset + view.height) / row) + 2;
   return (
@@ -165,29 +180,41 @@ function Grid<T>({
     </div>
   );
 }
-function Spreads({b,s,size,edit,open}: {b:Book;s:string;size:number;edit:Edit;open:(id:string)=>void}) {
+function Spreads({
+  b,
+  s,
+  size,
+  edit,
+  open,
+}: {
+  b: Book;
+  s: string;
+  size: number;
+  edit: Edit;
+  open: (id: string) => void;
+}) {
   const slots = spreadSlots(b);
   const count = slots.length / 2;
-  const drag = useRef<{from:number;whole:boolean} | null>(null);
-  const [target,setTarget] = useState(-1);
+  const drag = useRef<{ from: number; whole: boolean } | null>(null);
+  const [target, setTarget] = useState(-1);
   function clear() {
     drag.current = null;
     setTarget(-1);
   }
-  function source(from:number,whole:boolean) {
+  function source(from: number, whole: boolean) {
     return {
-      draggable:true,
-      onDragStart(e:DragEvent) {
-        drag.current = {from,whole};
+      draggable: true,
+      onDragStart(e: DragEvent) {
+        drag.current = { from, whole };
         e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain",String(from));
+        e.dataTransfer.setData("text/plain", String(from));
       },
       onDragEnd: clear,
     };
   }
-  function zone(index:number,whole:boolean) {
+  function zone(index: number, whole: boolean) {
     return {
-      onDragOver(e:DragEvent<HTMLElement>) {
+      onDragOver(e: DragEvent<HTMLElement>) {
         if (drag.current?.whole !== whole) return;
         e.preventDefault();
         e.stopPropagation();
@@ -196,41 +223,85 @@ function Spreads({b,s,size,edit,open}: {b:Book;s:string;size:number;edit:Edit;op
         if (main && e.clientY > window.innerHeight - 60) main.scrollTop += 14;
         else if (main && e.clientY < 165) main.scrollTop -= 14;
       },
-      onDragLeave(e:DragEvent) {
-        if (drag.current?.whole === whole && !e.currentTarget.contains(e.relatedTarget as Node)) setTarget(-1);
+      onDragLeave(e: DragEvent) {
+        if (
+          drag.current?.whole === whole &&
+          !e.currentTarget.contains(e.relatedTarget as Node)
+        )
+          setTarget(-1);
       },
-      onDrop(e:DragEvent) {
+      onDrop(e: DragEvent) {
         if (drag.current?.whole !== whole) return;
         e.preventDefault();
         e.stopPropagation();
-        const {from} = drag.current;
+        const { from } = drag.current;
         clear();
-        edit(book => moveSpread(book,from,index,whole));
+        edit((book) => moveSpread(book, from, index, whole));
       },
-      "data-over": target === index && drag.current?.whole === whole || undefined
+      "data-over":
+        (target === index && drag.current?.whole === whole) || undefined,
     };
   }
-  return <Grid size={size} spreadRatio={2*b.w/b.h} footerHeight={32}
-    items={Array.from({length:count+1},(_,i)=>i)}
-    render={i => <section className="pairCard" {...zone(i,true)}>
-      <div className="pairSides" style={{aspectRatio:2*b.w/b.h}}>
-        {[2*i,2*i+1].map(index=>{
-          const p = slots[index];
-          return <div key={index} className={"pairSide"+(p?"":" vacant")} {...zone(index,false)}
-            {...(p ? source(index,false) : {})}
-            data-page={p?.id} data-photo={p && live(b,p)[0]}
-            onClick={()=>p && open(p.id)}
-            title={p ? p.name || "Page "+(index+1) : i===count ? "Drop to create a spread" : "Blank page"}>
-            {p ? <Sheet b={b} p={p} s={s} trim imageSize={size>185?1600:360}/> : i===count ? "+" : "Blank"}
-          </div>;
-        })}
-      </div>
-      {i===count ? <small>New spread</small> :
-        <button className="pairGrip" title="Drag to reorder spread" {...source(i,true)}>
-          <GripHorizontal/> {i*2+1} – {i*2+2}
-        </button>}
-    </section>}
-  />;
+  return (
+    <Grid
+      size={size}
+      spreadRatio={(2 * b.w) / b.h}
+      footerHeight={32}
+      items={Array.from({ length: count + 1 }, (_, i) => i)}
+      render={(i) => (
+        <section className="pairCard" {...zone(i, true)}>
+          <div className="pairSides" style={{ aspectRatio: (2 * b.w) / b.h }}>
+            {[2 * i, 2 * i + 1].map((index) => {
+              const p = slots[index];
+              return (
+                <div
+                  key={index}
+                  className={"pairSide" + (p ? "" : " vacant")}
+                  {...zone(index, false)}
+                  {...(p ? source(index, false) : {})}
+                  data-page={p?.id}
+                  data-photo={p && live(b, p)[0]}
+                  onClick={() => p && open(p.id)}
+                  title={
+                    p
+                      ? p.name || "Page " + (index + 1)
+                      : i === count
+                        ? "Drop to create a spread"
+                        : "Blank page"
+                  }
+                >
+                  {p ? (
+                    <Sheet
+                      b={b}
+                      p={p}
+                      s={s}
+                      trim
+                      imageSize={size > 185 ? 1600 : 360}
+                    />
+                  ) : i === count ? (
+                    "+"
+                  ) : (
+                    "Blank"
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {i === count ? (
+            <small>New spread</small>
+          ) : (
+            <button
+              className="pairGrip"
+              title="Drag to reorder spread"
+              {...source(i, true)}
+            >
+              <GripHorizontal /> {i * 2 + 1} – {i * 2 + 2}
+            </button>
+          )}
+        </section>
+      )}
+    />
+  );
 }
 export function Organizer({
   b,
@@ -269,10 +340,10 @@ export function Organizer({
     chosen = order.filter((id) => selected.includes(id)),
     removed = b.pages.flatMap((p) => p.ids.filter((id) => b.photos[id].trash));
   const pages = b.pages.filter((p) => live(b, p).length);
-  const [showSpreads,setShowSpreads] = useState(!!b.spreads);
+  const [showSpreads, setShowSpreads] = useState(!!b.spreads);
   const spreads = !trash && showSpreads && b.spreads;
   const slots = spreadSlots(b);
-  const numbers = new Map(slots.map((p,i)=>[p?.id,i+1]));
+  const numbers = new Map(slots.map((p, i) => [p?.id, i + 1]));
   function mark(ids: string[], restore = false) {
     edit((book) => {
       setTrashed(book, ids, !restore);
@@ -577,19 +648,39 @@ export function Organizer({
       )}
       <section className="tools">
         <div>
-          {trash ? <h2>Trash</h2> : <div className="tabs">
-            <button className={!spreads ? "selected" : ""} onClick={()=>setShowSpreads(false)}>Pages</button>
-            <button className={spreads ? "selected" : ""} disabled={!pages.length && !b.spreads} onClick={()=>{
-              select([]);
-              expand("");
-              if (!b.spreads) edit(book=>reflowSpreads(book));
-              setShowSpreads(true);
-            }}>Spreads</button>
-          </div>}
+          {trash ? (
+            <h2>Trash</h2>
+          ) : (
+            <div className="tabs">
+              <button
+                className={!spreads ? "selected" : ""}
+                onClick={() => setShowSpreads(false)}
+              >
+                Pages
+              </button>
+              <button
+                className={spreads ? "selected" : ""}
+                disabled={!pages.length && !b.spreads}
+                onClick={() => {
+                  select([]);
+                  expand("");
+                  if (!b.spreads) edit((book) => reflowSpreads(book));
+                  setShowSpreads(true);
+                }}
+              >
+                Spreads
+              </button>
+            </div>
+          )}
           <small>
             {trash
               ? removed.length + " photos"
-              : spreads ? slots.length/2 + " spreads · " + (slots.length-pages.length) + " blank" : pages.length + " pages · " + order.length + " photos"}
+              : spreads
+                ? slots.length / 2 +
+                  " spreads · " +
+                  (slots.length - pages.length) +
+                  " blank"
+                : pages.length + " pages · " + order.length + " photos"}
           </small>
         </div>
         <div className="flex" />
@@ -605,14 +696,23 @@ export function Organizer({
             </button>
           </>
         )}
-        {spreads && <label className="row">Start on
-          <select aria-label="Start on" value={spreads.firstRight?"right":"left"} onChange={e=>{
-            const right=e.target.value==="right";
-            edit(book=> reflowSpreads(book,right));
-          }} title="Reflow all spreads starting on this side">
-            <option value="right">Right</option><option value="left">Left</option>
-          </select>
-        </label>}
+        {spreads && (
+          <label className="row">
+            Start on
+            <select
+              aria-label="Start on"
+              value={spreads.firstRight ? "right" : "left"}
+              onChange={(e) => {
+                const right = e.target.value === "right";
+                edit((book) => reflowSpreads(book, right));
+              }}
+              title="Reflow all spreads starting on this side"
+            >
+              <option value="right">Right</option>
+              <option value="left">Left</option>
+            </select>
+          </label>
+        )}
         <Images />
         <input
           aria-label="Thumbnail size"
@@ -627,7 +727,9 @@ export function Organizer({
         />
         {!trash && (
           <button
-            disabled={!spreads && !removed.some((i) => b.photos[i].trash === "hole")}
+            disabled={
+              !spreads && !removed.some((i) => b.photos[i].trash === "hole")
+            }
             onClick={() =>
               edit((book) => {
                 if (spreads) return reflowSpreads(book);
@@ -719,7 +821,7 @@ export function Organizer({
           )}
         />
       ) : spreads ? (
-        <Spreads {...{b,s,size,edit,open}} />
+        <Spreads {...{ b, s, size, edit, open }} />
       ) : (
         <Grid
           key="pages"
