@@ -1,6 +1,8 @@
-import { useState, useRef, type PointerEvent } from "react";
+import { useEffect, useState, useRef, type PointerEvent } from "react";
 import {
   Move,
+  RotateCw,
+  Scissors,
   CopyMinus,
   Type,
   RotateCcw,
@@ -13,6 +15,11 @@ import {
 } from "lucide-react";
 import {
   geometry,
+  frameCount,
+  rotate,
+  palette,
+  splitStack,
+  type Layer,
   removeFromStack,
   setTrashed,
   crop,
@@ -38,6 +45,7 @@ type Props = {
   layer?: string;
   choose?: (id: string) => void;
   focus?: (id: string) => void;
+  context?: (id: string, x: number, y: number) => void;
 };
 function swap(edit: Edit, page: string, first: string, second: string) {
   edit((b) => {
@@ -74,6 +82,7 @@ export function Sheet({
   layer,
   focus,
   imageSize = 1600,
+  context,
 }: Props) {
   const { frames, bars } = geometry(b, p),
     ids = live(b, p),
@@ -88,7 +97,13 @@ export function Sheet({
     }, key);
   }
   return (
-    <div className="paper" style={{ aspectRatio: trim ? b.w / b.h : W / H }}>
+    <div
+      className="paper"
+      style={{
+        backgroundColor: p.background,
+        aspectRatio: trim ? b.w / b.h : W / H,
+      }}
+    >
       <div
         className="sheet"
         ref={ref}
@@ -106,7 +121,8 @@ export function Sheet({
         {frames.map((f, i) => {
           const id = ids[i],
             a = b.photos[id],
-            c = crop(a, f);
+            c = crop(a, f),
+            turns = a.turns ?? 0;
           function change(fn: (a: Photo) => void, key: string) {
             edit?.((book) => {
               fn(book.photos[id]);
@@ -116,6 +132,12 @@ export function Sheet({
             <div
               key={id}
               className="frame"
+              onContextMenu={(e) => {
+                if (edit && context) {
+                  e.preventDefault();
+                  context(id, e.clientX, e.clientY);
+                }
+              }}
               style={{
                 left: pct(f.x / W),
                 top: pct(f.y / H),
@@ -130,7 +152,7 @@ export function Sheet({
                   swap(edit, p.id, e.dataTransfer.getData("text/plain"), id);
               }}
               onPointerDown={(e) => {
-                if (!edit) return;
+                if (!edit || e.button !== 0 || e.ctrlKey) return;
                 focus?.(id);
                 choose?.("");
                 const k = scale(),
@@ -185,10 +207,12 @@ export function Sheet({
                 alt={a.path}
                 src={src(s, id, imageSize)}
                 style={{
-                  width: pct(c.w / f.w),
-                  height: pct(c.h / f.h),
-                  left: pct(c.x / f.w),
-                  top: pct(c.y / f.h),
+                  width: pct((turns % 2 ? c.h : c.w) / f.w),
+                  height: pct((turns % 2 ? c.w : c.h) / f.h),
+                  left: pct((c.x + c.w / 2) / f.w),
+                  top: pct((c.y + c.h / 2) / f.h),
+                  transform:
+                    "translate(-50%,-50%) rotate(" + turns * 90 + "deg)",
                 }}
               />
               {edit && ids.length > 1 && (
@@ -245,6 +269,16 @@ export function Sheet({
               fontFamily: t.font,
               fontSize: (t.size / 72 / W) * 100 + "cqw",
               color: t.color,
+              WebkitTextStroke:
+                t.effect === "outline"
+                  ? ".08em " + (t.effectColor ?? palette.Black)
+                  : undefined,
+              paintOrder: "stroke fill",
+              textShadow:
+                t.effect === "shadow"
+                  ? ".06em .06em .1em " + (t.effectColor ?? palette.Black)
+                  : undefined,
+              pointerEvents: edit ? undefined : "none",
               cursor: edit ? "move" : "default",
             }}
             onPointerDown={(e) => {
@@ -274,6 +308,69 @@ export function Sheet({
     </div>
   );
 }
+function Colors({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (color: string) => void;
+}) {
+  return (
+    <div className="swatches" role="group" aria-label={label}>
+      {Object.entries(palette).map(([name, color]) => (
+        <button
+          key={color}
+          title={name}
+          aria-label={name}
+          aria-pressed={value === color}
+          style={{ backgroundColor: color }}
+          onClick={() => onChange(color)}
+        />
+      ))}
+    </div>
+  );
+}
+function StackTitle({
+  page,
+  number,
+  save,
+}: {
+  page: Page;
+  number: number;
+  save: (name: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const fallback = "Page " + number;
+  return editing ? (
+    <input
+      className="editTitle"
+      autoFocus
+      aria-label="Stack name"
+      placeholder={fallback}
+      defaultValue={page.name}
+      onFocus={(e) => e.target.select()}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" || e.key === "Enter") e.currentTarget.blur();
+      }}
+      onBlur={(e) => {
+        save(e.target.value.trim());
+        setEditing(false);
+      }}
+    />
+  ) : (
+    <h3>
+      <button
+        className="stackTitle"
+        title="Rename stack"
+        onClick={() => setEditing(true)}
+      >
+        {page.name || fallback}
+      </button>
+    </h3>
+  );
+}
 export function Editor({
   b,
   s,
@@ -301,9 +398,28 @@ export function Editor({
     [trim, setTrim] = useState(true),
     [layer, choose] = useState(""),
     [photo, focus] = useState("");
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number }>();
+  useEffect(() => {
+    if (!menu) return;
+    function close() {
+      setMenu(undefined);
+    }
+    function key(e: KeyboardEvent) {
+      if (e.key === "Escape") close();
+    }
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", key);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("blur", close);
+    };
+  }, [menu]);
   if (!p) return <button onClick={back}>Back to organizer</button>;
   const ids = live(b, p),
-    active = ids.slice(0, 6).includes(photo) ? photo : ids[0];
+    count = frameCount(p, ids.length),
+    active = ids.slice(0, count).includes(photo) ? photo : ids[0];
   const pair = preview && spread,
     start = pair ? index - (index % 2 ? 0 : 1) : index;
   const t = p.text.find((t) => t.id === layer);
@@ -313,6 +429,25 @@ export function Editor({
     edit((book) => {
       fn(book.pages.find((q) => q.id === p.id)!);
     }, key);
+  }
+  function effect(settings: Partial<Pick<Layer, "effect" | "effectColor">>) {
+    update((q) => {
+      Object.assign(
+        q.text.find((l) => l.id === layer)!,
+        settings,
+      );
+    });
+  }
+  function turn(photoId: string, delta: 1 | -1) {
+    edit((book) => {
+      rotate(book.photos[photoId], delta);
+    });
+    focus(photoId);
+  }
+  function extract(photoId: string) {
+    edit((book) => {
+      removeFromStack(book, p.id, photoId);
+    });
   }
   function trashPhoto(photoId: string) {
     edit((book) => {
@@ -327,6 +462,41 @@ export function Editor({
   const warning = warnings(b, p);
   return (
     <main className="workspace">
+      {menu && !preview && ids.includes(menu.id) && (
+        <div
+          className="photoMenu"
+          role="menu"
+          style={{
+            left: clamp(menu.x, 4, window.innerWidth - 205),
+            top: clamp(menu.y, 4, window.innerHeight - 185),
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setMenu(undefined)}
+        >
+          <button role="menuitem" onClick={() => turn(menu.id, -1)}>
+            <RotateCcw />
+            Rotate left
+          </button>
+          <button role="menuitem" onClick={() => turn(menu.id, 1)}>
+            <RotateCw />
+            Rotate right
+          </button>
+          {ids.length > 1 && (
+            <button role="menuitem" onClick={() => extract(menu.id)}>
+              <CopyMinus />
+              Remove from stack
+            </button>
+          )}
+          <button
+            role="menuitem"
+            className="trashPhoto"
+            onClick={() => trashPhoto(menu.id)}
+          >
+            <Trash2 />
+            Move to Trash
+          </button>
+        </div>
+      )}
       <section className="stage">
         <div className="row nav">
           <button onClick={back}>
@@ -385,6 +555,7 @@ export function Editor({
               q ? (
                 <Sheet
                   key={q.id}
+                  context={(id, x, y) => setMenu({ id, x, y })}
                   {...{
                     b,
                     p: q,
@@ -410,39 +581,70 @@ export function Editor({
         </footer>
       </section>
       {!preview && (
-        <aside>
-          <h3>{p.name || "Page " + (index + 1)}</h3>
+        <aside key={p.id}>
+          <StackTitle
+            page={p}
+            number={index + 1}
+            save={(name) =>
+              update((q) => {
+                q.name = name;
+              })
+            }
+          />
           <div className="stackHeading">
             <h4>Stack · {ids.length}</h4>
             {ids.length > 1 && <small>Drag to swap</small>}
           </div>
-          <ol className="stackPhotos" key={p.id} aria-label="Stack photos">
+          <ol className="stackPhotos" aria-label="Stack photos">
             {ids.map((photoId, i) => {
               const path = b.photos[photoId].path;
               return (
                 <li key={photoId}>
+                  {i > 0 && (
+                    <button
+                      className="splitStack"
+                      title={"Split before photo " + (i + 1)}
+                      onClick={() =>
+                        edit((book) => {
+                          splitStack(book, p.id, photoId);
+                        })
+                      }
+                    >
+                      <Scissors />
+                      Split stack
+                    </button>
+                  )}
                   <img
                     loading="lazy"
                     draggable
                     onDragStart={(e) =>
                       e.dataTransfer.setData("text/plain", photoId)
                     }
+                    style={{
+                      transform:
+                        "rotate(" +
+                        (b.photos[photoId].turns ?? 0) * 90 +
+                        "deg)",
+                    }}
                     src={src(s, photoId)}
                     alt={path}
                     title={path}
                   />
                   <div>
                     <div className="stackPosition">
-                      {i < 6 ? "On page" : "Overflow"} · {i + 1}
+                      {i < count ? "On page" : "Overflow"} · {i + 1}
+                      <button
+                        aria-label={"Rotate photo " + (i + 1) + " clockwise"}
+                        title="Rotate clockwise"
+                        onClick={() => turn(photoId, 1)}
+                      >
+                        <RotateCw />
+                      </button>
                     </div>
                     {ids.length > 1 && (
                       <button
                         title="Move to a new page immediately after this one"
-                        onClick={() =>
-                          edit((book) => {
-                            removeFromStack(book, p.id, photoId);
-                          })
-                        }
+                        onClick={() => extract(photoId)}
                       >
                         <CopyMinus />
                         Remove from stack
@@ -463,16 +665,49 @@ export function Editor({
           {ids.length > 1 && (
             <>
               <label>Layout</label>
-              <div className="row">
-                {[0, 1].map((layout) => (
+              {ids.length >= 9 && (
+                <div className="row">
+                  {([6, 9, 12] as const)
+                    .filter((n) => n <= ids.length)
+                    .map((n) => (
+                      <button
+                        key={n}
+                        className={count === n ? "dark" : "outline"}
+                        onClick={() =>
+                          update((q) => {
+                            q.capacity = n;
+                            delete q.thirds;
+                            q.layout = 0;
+                            q.ratios = [];
+                          })
+                        }
+                      >
+                        {n} photos
+                      </button>
+                    ))}
+                </div>
+              )}
+              <div className="row layouts">
+                {(count === 3 ? [0, 1, 2, 3] : [0, 1]).map((layout) => (
                   <button
                     key={layout}
+                    title={
+                      layout === 2
+                        ? "Vertical thirds"
+                        : layout === 3
+                          ? "Horizontal thirds"
+                          : "Layout " + (layout + 1)
+                    }
                     className={
-                      "preset " + (p.layout === layout ? "selected" : "")
+                      "preset " +
+                      (p.layout + (p.thirds ? 2 : 0) === layout
+                        ? "selected"
+                        : "")
                     }
                     onClick={() =>
                       update((q) => {
-                        q.layout = layout;
+                        q.layout = layout % 2;
+                        q.thirds = layout >= 2;
                         q.ratios = [];
                       })
                     }
@@ -480,7 +715,12 @@ export function Editor({
                     <div style={{ aspectRatio: b.w / b.h }}>
                       {geometry(
                         { ...b, bleed: 0 },
-                        { ...p, layout, ratios: [] },
+                        {
+                          ...p,
+                          layout: layout % 2,
+                          thirds: layout >= 2,
+                          ratios: [],
+                        },
                       ).frames.map((f, i) => (
                         <i
                           key={i}
@@ -527,6 +767,16 @@ export function Editor({
               )}
             </>
           )}
+          <label>Background &amp; gaps</label>
+          <Colors
+            label="Page background"
+            value={p.background ?? palette.White}
+            onChange={(background) =>
+              update((q) => {
+                q.background = background;
+              })
+            }
+          />
           <button
             onClick={() =>
               edit((book) => {
@@ -587,6 +837,24 @@ export function Editor({
                   <option key={f}>{f}</option>
                 ))}
               </select>
+              <select
+                aria-label="Text effect"
+                value={t.effect ?? "none"}
+                onChange={(e) =>
+                  effect({ effect: e.target.value as Layer["effect"] })
+                }
+              >
+                <option value="none">No effect</option>
+                <option value="outline">Outline</option>
+                <option value="shadow">Shadow</option>
+              </select>
+              {t.effect && t.effect !== "none" && (
+                <Colors
+                  label="Effect color"
+                  value={t.effectColor ?? palette.Black}
+                  onChange={(effectColor) => effect({ effectColor })}
+                />
+              )}
               <div className="row">
                 <input
                   aria-label="Text size"

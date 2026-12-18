@@ -819,3 +819,82 @@ aside button {
   height: 100dvh;
   object-fit: contain;
 }
+aside .stackTitle,
+.editTitle {
+  font: inherit;
+  text-align: left;
+  padding: 3px 0;
+  margin: 0;
+  width: 100%;
+  justify-content: flex-start;
+}
+.editTitle {
+  font:
+    22px Lora,
+    serif;
+}
+.stackPhotos li {
+  position: relative;
+}
+.stackPhotos img {
+  height: 74px;
+}
+.stackPhotos .stackPosition {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 0 4px;
+}
+.stackPosition button {
+  padding: 5px;
+}
+.stackPhotos .splitStack {
+  position: absolute;
+  z-index: 2;
+  top: -11px;
+  height: 22px;
+  width: 100%;
+  background: var(--ink);
+  color: white;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.stackPhotos .splitStack:is(:hover, :focus-visible) {
+  opacity: 1;
+  background: var(--ink);
+}
+.photoMenu {
+  position: fixed;
+  z-index: 9;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 6px 30px #0002;
+  padding: 5px;
+}
+.photoMenu button {
+  width: 100%;
+  justify-content: flex-start;
+}
+.layouts {
+  flex-wrap: wrap;
+}
+.swatches {
+  display: flex;
+  gap: 10px;
+  padding: 3px;
+}
+.swatches button {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border-radius: 50%;
+  border: 1px solid #0002;
+}
+.swatches button[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.swatches button:hover {
+  transform: scale(1.1);
+}

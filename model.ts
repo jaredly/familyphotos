@@ -7,6 +7,7 @@ export type Photo = {
   x: number;
   y: number;
   z: number;
+  turns?: number;
   trash?: "hole" | "hidden";
 };
 export type Layer = {
@@ -15,6 +16,8 @@ export type Layer = {
   font: string;
   size: number;
   color: string;
+  effect?: "none" | "outline" | "shadow";
+  effectColor?: string;
   x: number;
   y: number;
 };
@@ -23,6 +26,9 @@ export type Page = {
   name: string;
   ids: string[];
   layout: number;
+  thirds?: boolean;
+  capacity?: 6 | 9 | 12;
+  background?: string;
   ratios: number[];
   gap: number;
   border: boolean;
@@ -57,6 +63,44 @@ export const empty = (): Book => ({
 });
 export const live = (b: Book, p: Page) =>
   p.ids.filter((id) => !b.photos[id].trash);
+export const palette = {
+  White: "#ffffff",
+  Black: "#000000",
+  Sepia: "#d4bb97",
+  Cream: "#faf3df",
+  Slate: "#36434b",
+  Forest: "#253e34",
+};
+export function frameCount(p: Page, total: number) {
+  if (total >= 12 && p.capacity === 12) return 12;
+  if (total >= 9 && (p.capacity ?? 6) >= 9) return 9;
+  return Math.min(total, 6);
+}
+export function placed(b: Book, p: Page) {
+  const ids = live(b, p);
+  return ids.slice(0, frameCount(p, ids.length));
+}
+export function rotate(a: Photo, delta: 1 | -1) {
+  a.turns = ((a.turns ?? 0) + delta + 4) % 4;
+  const { x, y } = a;
+  a.x = delta === 1 ? 1 - y : y;
+  a.y = delta === 1 ? x : 1 - x;
+}
+export function splitStack(book: Book, pageId: string, before: string) {
+  const i = book.pages.findIndex((p) => p.id === pageId);
+  const source = book.pages[i];
+  if (!source || live(book, source).indexOf(before) < 1) return;
+  changeContents(book, () => {
+    const next = page(source.ids.splice(source.ids.indexOf(before)));
+    Object.assign(next, {
+      background: source.background,
+      gap: source.gap,
+      border: source.border,
+      capacity: source.capacity,
+    });
+    book.pages.splice(i + 1, 0, next);
+  });
+}
 export const printable = (b: Book) => b.pages.filter((p) => live(b, p).length);
 export const clamp = (v: number, min = 0, max = 1) =>
   Math.max(min, Math.min(max, v));
@@ -84,6 +128,10 @@ export function validate(b: Book) {
       !p.ids.length ||
       typeof p.name !== "string" ||
       ![0, 1].includes(p.layout) ||
+      (p.thirds !== undefined && typeof p.thirds !== "boolean") ||
+      (p.capacity !== undefined && ![6, 9, 12].includes(p.capacity)) ||
+      (p.background !== undefined &&
+        !Object.values(palette).includes(p.background)) ||
       !p.ratios.every(unit) ||
       !unit(p.gap) ||
       !p.text.every(
@@ -92,6 +140,10 @@ export function validate(b: Book) {
           ["Lora", "Inter Variable", "Caveat"].includes(t.font) &&
           typeof t.id === "string" &&
           typeof t.color === "string" &&
+          (t.effect === undefined ||
+            ["none", "shadow", "outline"].includes(t.effect)) &&
+          (t.effectColor === undefined ||
+            Object.values(palette).includes(t.effectColor)) &&
           unit(t.x) &&
           unit(t.y) &&
           positive(t.size),
@@ -104,6 +156,7 @@ export function validate(b: Book) {
       if (
         seen.has(id) ||
         !a ||
+        (a.turns !== undefined && ![0, 1, 2, 3].includes(a.turns)) ||
         !positive(a.w) ||
         !positive(a.h) ||
         !unit(a.x) ||
@@ -122,14 +175,13 @@ export function validate(b: Book) {
 }
 // Keep trashed entries in sequence even after compaction, so restore order is unambiguous.
 export function changeContents(b: Book, fn: () => void) {
-  const counts = new Map(
-    b.pages.map((p) => [p.id, Math.min(6, live(b, p).length)]),
-  );
+  const counts = new Map(b.pages.map((p) => [p.id, placed(b, p).length]));
   fn();
   for (const p of b.pages) {
-    const count = Math.min(6, live(b, p).length);
+    const count = placed(b, p).length;
     if (count && counts.get(p.id) && count !== counts.get(p.id)) {
       p.layout = 0;
+      delete p.thirds;
       p.ratios = [];
     }
   }
@@ -192,20 +244,21 @@ export function setTrashed(book: Book, ids: string[], trash: boolean) {
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Divider = Rect & { axis: "x" | "y"; index: number; r: number };
 export function geometry(b: Book, p: Page) {
-  const n = Math.min(6, live(b, p).length),
+  const n = placed(b, p).length,
     frames: Rect[] = [],
     bars: Divider[] = [];
   const gap = p.border ? Math.min(p.gap, Math.min(b.w, b.h) / 12) : 0;
   // Each group is a strip perpendicular to its parent split.
-  const groups = [
-    [],
-    [1],
-    [1, 1],
-    [1, 2],
-    p.layout ? [1, 3] : [2, 2],
-    p.layout ? [1, 2, 2] : [2, 3],
-    [3, 3],
-  ][n];
+  const groups: Record<number, number[]> = {
+    1: [1],
+    2: [1, 1],
+    3: p.thirds ? [1, 1, 1] : [1, 2],
+    4: p.layout ? [1, 3] : [2, 2],
+    5: p.layout ? [1, 2, 2] : [2, 3],
+    6: [3, 3],
+    9: [3, 3, 3],
+    12: [4, 4, 4],
+  };
   function split(box: Rect, parts: number[], horizontal: boolean) {
     if (parts.length === 1) {
       if (parts[0] > 1) split(box, Array(parts[0]).fill(1), !horizontal);
@@ -215,8 +268,10 @@ export function geometry(b: Book, p: Page) {
     const axis = horizontal ? "x" : "y",
       dim = horizontal ? "w" : "h",
       index = bars.length;
+    // Reserve all remaining gaps before dividing the usable length.
+    const usable = box[dim] - gap * (parts.length - 1);
     const r = clamp(p.ratios[index] ?? 1 / parts.length, 0.2, 0.8);
-    const cut = (box[dim] - gap) * r;
+    const cut = usable * r;
     bars.push({ ...box, index, axis, r, [axis]: box[axis] + cut + gap / 2 });
     split({ ...box, [dim]: cut }, [parts[0]], horizontal);
     split(
@@ -228,7 +283,7 @@ export function geometry(b: Book, p: Page) {
   if (n)
     split(
       { x: 0, y: 0, w: b.w, h: b.h },
-      groups,
+      groups[n],
       n <= 3 ? !p.layout : !!p.layout,
     );
   const d = b.bleed;
@@ -247,16 +302,21 @@ export function geometry(b: Book, p: Page) {
   };
 }
 // Zoom is relative to cover. Recompute the fit limit when a frame changes.
+function oriented(a: Photo) {
+  return (a.turns ?? 0) % 2 ? { w: a.h, h: a.w } : a;
+}
 export function fitZoom(a: Photo, f: Rect) {
-  const x = f.w / a.w,
-    y = f.h / a.h;
+  const { w, h } = oriented(a),
+    x = f.w / w,
+    y = f.h / h;
   return Math.min(x, y) / Math.max(x, y);
 }
 export function crop(a: Photo, f: Rect) {
   const zoom = Math.max(a.z, fitZoom(a, f));
-  const scale = Math.max(f.w / a.w, f.h / a.h) * zoom,
-    w = a.w * scale,
-    h = a.h * scale;
+  const size = oriented(a),
+    scale = Math.max(f.w / size.w, f.h / size.h) * zoom,
+    w = size.w * scale,
+    h = size.h * scale;
   return {
     w,
     h,

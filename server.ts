@@ -5,7 +5,7 @@ import { ZipFile } from "yazl";
 import { Readable } from "node:stream";
 import sharp from "sharp";
 import { Project, hash } from "./storage";
-import { empty, validate, uid, printable, live, type Book } from "./model";
+import { empty, validate, uid, printable, placed, type Book } from "./model";
 const build = await Bun.build({
   entrypoints: ["./app.tsx"],
   outdir: "./dist",
@@ -178,16 +178,14 @@ async function api(action: string, req: Request, url: URL) {
     const book = session.book;
     for (const [i, p] of printable(book).entries()) {
       await Promise.all(
-        live(book, p)
-          .slice(0, 6)
-          .map(async (id) => {
-            const path = book.photos[id].path;
-            try {
-              await project.source(path);
-            } catch {
-              throw Error("Missing photo on page " + (i + 1) + " · " + path);
-            }
-          }),
+        placed(book, p).map(async (id) => {
+          const path = book.photos[id].path;
+          try {
+            await project.source(path);
+          } catch {
+            throw Error("Missing photo on page " + (i + 1) + " · " + path);
+          }
+        }),
       );
     }
     const key = uid(),

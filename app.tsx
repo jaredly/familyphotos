@@ -476,7 +476,10 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
               <p>
                 {pages.length} JPEGs · {pixels(b).join(" × ")} px · 300 DPI
               </p>
-              <p>Only the first six photos on each page are included.</p>
+              <p>
+                Only photos placed on the page are included. Overflow stays in
+                the book project.
+              </p>
               {archive ? (
                 <a
                   className="download"

@@ -2,6 +2,10 @@ import { test, expect } from "bun:test";
 import { produce } from "immer";
 import {
   empty,
+  placed,
+  splitStack,
+  rotate,
+  palette,
   geometry,
   move,
   live,
@@ -147,4 +151,72 @@ test("extract overflow at the end without resetting the source layout", () => {
   expect(source.layout).toBe(1);
   expect(book.pages[1].ids).toEqual(["h"]);
   validate(book);
+});
+
+test("large layouts honor overflow, gaps, rotation and saved effects", () => {
+  const b = sample();
+  for (const id of "ijklm") b.photos[id] = { ...b.photos.a, path: id };
+  const p = page(Object.keys(b.photos));
+  b.pages = [p];
+  expect(placed(b, p)).toHaveLength(6);
+  p.background = palette.Sepia;
+  p.text.push({
+    id: "title",
+    text: "test",
+    x: 0.5,
+    y: 0.5,
+    font: "Lora",
+    size: 18,
+    color: "#fff",
+    effect: "outline",
+    effectColor: palette.Black,
+  });
+  for (const capacity of [9, 12] as const) {
+    p.capacity = capacity;
+    for (const layout of [0, 1]) {
+      p.layout = layout;
+      p.gap = 0.5;
+      p.border = true;
+      const { frames } = geometry(b, p);
+      expect(frames).toHaveLength(capacity);
+      expect(placed(b, p)).toHaveLength(capacity);
+      for (const f of frames) {
+        expect(f.w).toBeCloseTo(frames[0].w);
+        expect(f.h).toBeCloseTo(frames[0].h);
+      }
+      p.ratios = Array(11).fill(0.8);
+      for (const f of geometry(b, p).frames)
+        expect(Math.min(f.w, f.h)).toBeGreaterThan(0);
+      p.ratios = [];
+    }
+  }
+  const a = b.photos.a;
+  a.x = 0.25;
+  rotate(a, 1);
+  expect(a.y).toBe(0.25);
+  const c = crop(a, { x: 0, y: 0, w: 8, h: 8 });
+  expect(c.h / c.w).toBeCloseTo(1.5);
+  validate(JSON.parse(JSON.stringify(b)));
+  rotate(a, -1);
+  expect(a.x).toBe(0.25);
+});
+test("split at the hovered boundary preserves order, gaps and trashed entries", () => {
+  const b = sample(),
+    p = b.pages[0];
+  move(b, [..."bcdefg"], p.id);
+  p.background = palette.Black;
+  setTrashed(b, ["e"], true);
+  splitStack(b, p.id, "d");
+  expect(b.pages.map((p) => p.ids.join(""))).toEqual(["abc", "defg", "h"]);
+  expect(b.pages[1].background).toBe(palette.Black);
+  expect(live(b, b.pages[1])).toEqual([..."dfg"]);
+  p.thirds = true;
+  for (const layout of [0, 1]) {
+    p.layout = layout;
+    p.border = true;
+    const { frames } = geometry(b, p);
+    expect(frames[0].w).toBeCloseTo(layout === 0 ? (8 - 2 * p.gap) / 3 : 8);
+    expect(frames[0].h).toBeCloseTo(layout === 1 ? (8 - 2 * p.gap) / 3 : 8);
+    validate(b);
+  }
 });

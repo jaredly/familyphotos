@@ -7,7 +7,14 @@ import {
   type ReactNode,
 } from "react";
 import { Check, Layers, Trash2, Grid2x2, Undo2, X, Images } from "lucide-react";
-import { live, move, setTrashed, type Book, type Page } from "./model";
+import {
+  frameCount,
+  live,
+  move,
+  setTrashed,
+  type Book,
+  type Page,
+} from "./model";
 import { Sheet } from "./Editor";
 import { src } from "./client";
 import type { Edit } from "./history";
@@ -345,7 +352,13 @@ export function Organizer({
           (q) =>
             q.id !== dest &&
             live(b, q).every((i) => moving.includes(i)) &&
-            (q.text.length || q.ratios.length || q.layout || q.border),
+            (q.text.length ||
+              q.ratios.length ||
+              q.layout ||
+              q.thirds ||
+              q.border ||
+              q.background ||
+              q.capacity),
         );
         if (
           absorbed.length &&
@@ -400,6 +413,7 @@ export function Organizer({
               draggable={false}
               src={src(s, first)}
               alt={a.path}
+              style={{ transform: "rotate(" + (a.turns ?? 0) * 90 + "deg)" }}
             />
           ) : (
             <div
@@ -447,8 +461,8 @@ export function Organizer({
             >
               <Layers />
               {ids.length}
-              {ids.length > 6 && size >= 210
-                ? " · +" + (ids.length - 6) + " extra"
+              {ids.length > frameCount(p, ids.length) && size >= 210
+                ? " · +" + (ids.length - frameCount(p, ids.length)) + " extra"
                 : ""}
             </button>
           )}
@@ -476,6 +490,13 @@ export function Organizer({
             peek.photo && (
               <img
                 src={src(s, peek.photo, 1600)}
+                style={{
+                  transform:
+                    "rotate(" + (b.photos[peek.photo].turns ?? 0) * 90 + "deg)",
+                  ...((b.photos[peek.photo].turns ?? 0) % 2
+                    ? { width: "100dvh", height: "100vw" }
+                    : {}),
+                }}
                 alt={b.photos[peek.photo].path}
               />
             )
@@ -591,7 +612,15 @@ export function Organizer({
           render={({ id, p }) => (
             <div className="tile" data-photo={id}>
               <div className="cover">
-                <img loading="lazy" src={src(s, id)} alt={b.photos[id].path} />
+                <img
+                  loading="lazy"
+                  src={src(s, id)}
+                  style={{
+                    transform:
+                      "rotate(" + (b.photos[id].turns ?? 0) * 90 + "deg)",
+                  }}
+                  alt={b.photos[id].path}
+                />
               </div>
               <button onClick={() => mark([id], true)}>
                 <Undo2 />

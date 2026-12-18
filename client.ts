@@ -1,7 +1,7 @@
 import {
   crop,
   geometry,
-  live,
+  placed,
   pixels,
   printable,
   type Book,
@@ -36,9 +36,7 @@ export function warnings(b: Book, p: Page) {
   const frames = geometry(b, p).frames;
   const out: string[] = [];
   if (
-    live(b, p)
-      .slice(0, 6)
-      .some((id, i) => crop(b.photos[id], frames[i]).scale * 300 > 1)
+    placed(b, p).some((id, i) => crop(b.photos[id], frames[i]).scale * 300 > 1)
   )
     out.push("Low resolution");
   if (
@@ -75,10 +73,10 @@ export async function exportBook(
     for (const [i, p] of pages.entries()) {
       signal.throwIfAborted();
       progress("Rendering page " + (i + 1) + " of " + pages.length);
-      ctx.fillStyle = "white";
+      ctx.fillStyle = p.background ?? "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       const frames = geometry(b, p).frames;
-      for (const [j, id] of live(b, p).slice(0, 6).entries()) {
+      for (const [j, id] of placed(b, p).entries()) {
         const a = b.photos[id],
           f = frames[j],
           c = crop(a, f);
@@ -97,15 +95,20 @@ export async function exportBook(
             Math.round((f.y + f.h) * vertical) - y,
           );
           ctx.clip();
-          ctx.drawImage(
-            img,
-            c.w < f.w ? (f.x + c.x) * scale : Math.min(x, (f.x + c.x) * scale),
+          const left =
+            c.w < f.w ? (f.x + c.x) * scale : Math.min(x, (f.x + c.x) * scale);
+          const top =
             c.h < f.h
               ? (f.y + c.y) * vertical
-              : Math.min(y, (f.y + c.y) * vertical),
-            c.w < f.w ? c.w * scale : Math.ceil(c.w * scale + 0.5),
-            c.h < f.h ? c.h * vertical : Math.ceil(c.h * vertical + 0.5),
-          );
+              : Math.min(y, (f.y + c.y) * vertical);
+          const width = c.w < f.w ? c.w * scale : Math.ceil(c.w * scale + 0.5);
+          const height =
+            c.h < f.h ? c.h * vertical : Math.ceil(c.h * vertical + 0.5);
+          const turns = a.turns ?? 0;
+          ctx.translate(left + width / 2, top + height / 2);
+          ctx.rotate((turns * Math.PI) / 2);
+          const [dw, dh] = turns % 2 ? [height, width] : [width, height];
+          ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
           ctx.restore();
           img.close();
         } catch {
@@ -115,15 +118,27 @@ export async function exportBook(
       for (const t of p.text) {
         const font = (t.size * scale) / 72 + 'px "' + t.font + '"';
         await document.fonts.load(font, t.text);
+        ctx.save();
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.font = font;
         ctx.fillStyle = t.color;
-        ctx.fillText(
-          t.text,
-          (b.bleed + t.x * b.w) * scale,
-          (b.bleed + t.y * b.h) * vertical,
-        );
+        const x = (b.bleed + t.x * b.w) * scale,
+          y = (b.bleed + t.y * b.h) * vertical;
+        const em = (t.size * scale) / 72,
+          color = t.effectColor ?? "#000000";
+        if (t.effect === "outline") {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = em * 0.08;
+          ctx.lineJoin = "round";
+          ctx.strokeText(t.text, x, y);
+        } else if (t.effect === "shadow") {
+          ctx.shadowColor = color;
+          ctx.shadowOffsetX = ctx.shadowOffsetY = em * 0.06;
+          ctx.shadowBlur = em * 0.1;
+        }
+        ctx.fillText(t.text, x, y);
+        ctx.restore();
       }
       const png = await new Promise<Blob>((resolve, reject) =>
         canvas.toBlob((blob) =>
