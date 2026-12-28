@@ -15,21 +15,26 @@ import {
   Undo2,
   X,
   Images,
+  ArrowDownWideNarrow,
 } from "lucide-react";
 import {
   frameCount,
+  hasEdits,
   spreadSlots,
   reflowSpreads,
   moveSpread,
   live,
   move,
   setTrashed,
+  sortStack,
   type Book,
   type Page,
 } from "./model";
 import { Sheet } from "./Editor";
+import { PhotoPeek } from "./PhotoPeek";
 import { src } from "./client";
 import type { Edit } from "./history";
+import type { Grades } from "./analysis";
 const compactSize = 84;
 function PageName({
   page,
@@ -312,6 +317,7 @@ export function Organizer({
   setTrash,
   active,
   shortcuts,
+  grades,
 }: {
   active: boolean;
   shortcuts: boolean;
@@ -321,6 +327,7 @@ export function Organizer({
   open: (id: string) => void;
   trash: boolean;
   setTrash: (v: boolean) => void;
+  grades: Grades["photos"];
 }) {
   const [expanded, expand] = useState(""),
     [selected, select] = useState<string[]>([]),
@@ -495,13 +502,7 @@ export function Organizer({
           (q) =>
             q.id !== dest &&
             live(b, q).every((i) => moving.includes(i)) &&
-            (q.text.length ||
-              q.ratios.length ||
-              q.layout ||
-              q.thirds ||
-              q.border ||
-              q.background ||
-              q.capacity),
+            hasEdits(q),
         );
         if (
           absorbed.length &&
@@ -582,6 +583,14 @@ export function Organizer({
           >
             {checked && <Check />}
           </button>
+          {id && grades[id]?.score !== undefined && (
+            <span
+              className="grade"
+              title={["Photo quality", ...grades[id].problems].join(" · ")}
+            >
+              {grades[id].score}
+            </span>
+          )}
           <button
             className="remove"
             title="Trash photo"
@@ -623,28 +632,14 @@ export function Organizer({
       inert={!active}
       className={active ? "organizer" : "organizer parked"}
     >
-      {peek && (
+      {peek?.page ? (
         <div className="overlay peek" role="dialog" aria-label="Quick preview">
-          {peek.page ? (
-            <div style={{ width: "min(100vw, " + (100 * b.w) / b.h + "dvh)" }}>
-              <Sheet b={b} p={peek.page} s={s} trim />
-            </div>
-          ) : (
-            peek.photo && (
-              <img
-                src={src(s, peek.photo, 1600)}
-                style={{
-                  transform:
-                    "rotate(" + (b.photos[peek.photo].turns ?? 0) * 90 + "deg)",
-                  ...((b.photos[peek.photo].turns ?? 0) % 2
-                    ? { width: "100dvh", height: "100vw" }
-                    : {}),
-                }}
-                alt={b.photos[peek.photo].path}
-              />
-            )
-          )}
+          <div style={{ width: "min(100vw, " + (100 * b.w) / b.h + "dvh)" }}>
+            <Sheet b={b} p={peek.page} s={s} trim />
+          </div>
         </div>
+      ) : (
+        peek?.photo && <PhotoPeek b={b} s={s} id={peek.photo} />
       )}
       <section className="tools">
         <div>
@@ -775,6 +770,20 @@ export function Organizer({
             />
             <small>Drag to reorder or pull a photo out</small>
             <div className="flex" />
+            {live(b, current).filter((id) => grades[id]?.score !== undefined)
+              .length > 1 && (
+              <button
+                title="Put the photos with the highest quality score first"
+                onClick={() =>
+                  edit((book) =>
+                    sortStack(book, expanded, (id) => grades[id]?.score ?? -1),
+                  )
+                }
+              >
+                <ArrowDownWideNarrow />
+                Best first
+              </button>
+            )}
             <button className="dark" onClick={() => open(expanded)}>
               Edit page
             </button>

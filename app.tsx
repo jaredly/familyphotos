@@ -16,6 +16,7 @@ import {
   ArrowUp,
   Check,
   RefreshCw,
+  Sparkles,
 } from "lucide-react";
 import "@fontsource-variable/inter/index.css";
 import "@fontsource/lora/latin-400.css";
@@ -25,6 +26,8 @@ import { api, exportBook } from "./client";
 import { useBook, type Session } from "./history";
 import { Organizer } from "./Organizer";
 import { Editor } from "./Editor";
+import { Auto } from "./Auto";
+import type { Grades } from "./analysis";
 import { activePages, pixels, printable } from "./model";
 function Brand() {
   return (
@@ -223,6 +226,15 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
     [snapshots, list] = useState<string[]>([]),
     [busy, progress] = useState("");
   const [archive, ready] = useState("");
+  const [grades, setGrades] = useState<Grades>({ photos: {}, kept: [] });
+  async function loadGrades() {
+    await flush();
+    setGrades(await api("grades", s));
+  }
+  useEffect(() => {
+    // Grades are optional here. The Auto classified view reports analysis errors.
+    loadGrades().catch(() => {});
+  }, []);
   const abort = useRef<AbortController | null>(null);
   async function run(fn: () => Promise<void>) {
     fail("");
@@ -269,7 +281,7 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
         </span>
         <div className="flex" />
         <div className="tabs">
-          {["Organize", "Edit", "Preview"].map((v, i) => (
+          {["Organize", "Auto classified", "Edit", "Preview"].map((v, i) => (
             <button
               key={v}
               className={mode === v ? "selected" : ""}
@@ -282,7 +294,7 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
                 setTrash(false);
               }}
             >
-              {[<LayoutGrid />, <PenTool />, <BookOpen />][i]}
+              {[<LayoutGrid />, <Sparkles />, <PenTool />, <BookOpen />][i]}
               {v}
             </button>
           ))}
@@ -352,14 +364,22 @@ function Studio({ session, exit }: { session: Session; exit: () => void }) {
         active={mode === "Organize" || !current}
         shortcuts={!modal && !error}
         {...{ b, s, edit, trash, setTrash }}
+        grades={grades.photos}
         open={(key) => {
           go(key);
           setMode("Edit");
         }}
       />
-      {mode !== "Organize" && current && (
+      {mode === "Auto classified" && current && (
+        <Auto
+          {...{ b, s, edit, flush, grades, loadGrades }}
+          shortcuts={!modal && !error}
+        />
+      )}
+      {(mode === "Edit" || mode === "Preview") && current && (
         <Editor
           {...{ b, s, edit, go }}
+          shortcuts={!modal && !error}
           id={current.id}
           back={() => setMode("Organize")}
           preview={mode === "Preview"}

@@ -839,6 +839,25 @@ aside .stackTitle,
 .stackPhotos img {
   height: 74px;
 }
+.photoFilename {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  left: 80px;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: calc(100% - 80px);
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: #20231ff2;
+  color: white;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.stackPhotos img:hover + .photoFilename {
+  display: block;
+}
 .stackPhotos .stackPosition {
   display: flex;
   align-items: center;
@@ -965,4 +984,322 @@ aside .stackTitle,
 }
 .pairSide[data-over] .paper {
   opacity: 0.65;
+}
+.analyze,
+.people {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 18px;
+}
+.analyze .row {
+  flex-wrap: wrap;
+}
+.analyze label.row {
+  margin: 0 8px;
+}
+.analyze progress {
+  flex: 1;
+  min-width: 120px;
+  accent-color: var(--accent);
+}
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 18px;
+  margin-top: 6px;
+}
+.suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 380px;
+}
+.suggestion > input {
+  text-overflow: ellipsis;
+  border-color: transparent;
+  font:
+    19px Lora,
+    Georgia,
+    serif;
+  padding: 4px;
+  margin: -4px;
+}
+.suggestion > input:hover,
+.suggestion > input:focus {
+  border-color: var(--line);
+}
+.picks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 7px 3px;
+}
+.pick {
+  position: relative;
+  min-width: 0;
+}
+.pick > button:first-child {
+  padding: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: #e7e6de;
+}
+.picks img,
+.person img,
+.faces img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* A border shows which photos are included. Never dim them. */
+.pick.in > button:first-child {
+  outline: 3px solid var(--accent);
+}
+.suggestion .pick:not(:hover, :focus-within) .pickTrash {
+  opacity: 0;
+}
+.pickCheck {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 6px;
+}
+.pickCheck:before {
+  content: "";
+  width: 21px;
+  height: 21px;
+  border-radius: 5px;
+  border: 1px solid #0005;
+  background: #fffc;
+}
+.pickCheck[aria-checked="true"]:before {
+  display: none;
+}
+.pick > button:first-child svg,
+.pickCheck svg {
+  padding: 2px;
+  border-radius: 5px;
+  color: white;
+  background: var(--accent);
+}
+.pick > button:first-child svg {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+}
+.pickTrash {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 5px;
+  color: var(--accent);
+  background: #fffe;
+}
+.pickTrash:hover:not(:disabled) {
+  color: white;
+  background: var(--accent);
+}
+.suggestion .row {
+  margin-top: auto;
+  justify-content: space-between;
+}
+.people .strip {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 4px 4px 10px;
+}
+.person {
+  flex: none;
+  width: 104px;
+  text-align: center;
+}
+.person button {
+  margin: 0 auto;
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.person.active button {
+  outline: 3px solid var(--accent);
+}
+.person input {
+  width: 100%;
+  margin-top: 6px;
+  padding: 5px;
+  text-align: center;
+  font-size: 12px;
+}
+.faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 64px);
+  gap: 6px;
+  max-height: 300px;
+  overflow: auto;
+  margin-top: 12px;
+}
+.faces button {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+}
+.faces svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: white;
+  opacity: 0;
+}
+.faces button:hover img,
+.faces button:focus-visible img {
+  filter: brightness(0.5);
+}
+.faces button:hover svg,
+.faces button:focus-visible svg {
+  opacity: 1;
+}
+.grade {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: white;
+  background: #1a211fbd;
+  pointer-events: none;
+}
+.lowTools {
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.lowPhotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px 10px;
+}
+.low button {
+  position: relative;
+}
+.low img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.low small {
+  display: block;
+  margin-top: 4px;
+}
+/* Nothing may cover or dim these photos, because people judge them here. */
+.low button[aria-pressed="true"] {
+  outline: 4px solid var(--accent);
+}
+.people .merging {
+  flex-wrap: wrap;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.lightbox {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  color: white;
+  background: #111;
+}
+.lightbox:focus {
+  outline: 0;
+}
+.lightbox[open] {
+  display: flex;
+  flex-direction: column;
+}
+.lightbox header,
+.lightbox footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: auto;
+  padding: 10px 16px;
+  color: white;
+  background: none;
+  border: 0;
+}
+.lightbox header span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lightbox small {
+  flex: none;
+  color: #bbb;
+}
+.lightbox footer {
+  justify-content: center;
+}
+.lightbox button {
+  color: white;
+}
+.lightbox button:hover:not(:disabled) {
+  background: #fff3;
+}
+.lightbox footer button {
+  background: #fff2;
+}
+.lightbox footer button[aria-pressed="true"] {
+  background: var(--accent);
+}
+.lightbox kbd {
+  opacity: 0.7;
+}
+.lightbox .photo {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  container-type: size;
+}
+.lightbox img {
+  width: 100cqw;
+  height: 100cqh;
+  object-fit: contain;
+}
+.lightbox strong {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 6px;
+  color: white;
+  background: var(--accent);
+}
+.lightbox .previous,
+.lightbox .next {
+  position: absolute;
+  top: calc(50% - 24px);
+  height: 48px;
+  background: #0006;
+}
+.lightbox .previous {
+  left: 12px;
+}
+.lightbox .next {
+  right: 12px;
 }

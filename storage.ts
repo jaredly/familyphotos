@@ -14,13 +14,13 @@ import sharp from "sharp";
 import { empty, page, uid, validate, type Book, type Photo } from "./model";
 export const hash = (s: string) =>
   new Bun.CryptoHasher("sha256").update(s).digest("hex");
-async function dir(path: string) {
+export async function dir(path: string) {
   await mkdir(path, { recursive: true });
   if ((await realpath(path)) !== path)
     throw Error("Linked project directories are unsupported");
   return path;
 }
-async function atomic(path: string, data: string) {
+export async function atomic(path: string, data: string) {
   const tmp = path + "." + uid();
   await Bun.write(tmp, data);
   await rename(tmp, path);

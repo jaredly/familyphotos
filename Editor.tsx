@@ -461,6 +461,7 @@ export function Editor({
   go,
   back,
   preview,
+  shortcuts,
 }: {
   b: Book;
   s: string;
@@ -469,6 +470,7 @@ export function Editor({
   go: (id: string) => void;
   back: () => void;
   preview: boolean;
+  shortcuts: boolean;
 }) {
   const output = printable(b),
     pages = preview ? output : output.filter((p) => p.ids.length),
@@ -499,22 +501,49 @@ export function Editor({
       window.removeEventListener("blur", close);
     };
   }, [menu]);
+  const pair = preview && spread,
+    start = pair ? index - ((index + (b.spreads ? 0 : 1)) % 2) : index,
+    previous = start - 1,
+    next = start + (pair ? 2 : 1);
+  function navigate(to: number) {
+    const page = pages[to];
+    if (!page) return;
+    if (pair && b.spreads && !page.ids.length) {
+      const facing = pages[to ^ 1];
+      if (facing?.ids.length) return go(facing.id);
+    }
+    go(page.id);
+  }
+  const t = p?.text.find((t) => t.id === layer);
+  useEffect(() => {
+    if (!p || !shortcuts || menu || (!preview && t)) return;
+    function key(e: KeyboardEvent) {
+      if (
+        (e.key !== "ArrowLeft" && e.key !== "ArrowRight") ||
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        (e.target instanceof HTMLElement &&
+          e.target.closest("input,textarea,select,[contenteditable]")) ||
+        window.getSelection()?.isCollapsed === false
+      )
+        return;
+      const to = e.key === "ArrowLeft" ? previous : next;
+      if (!pages[to]) return;
+      e.preventDefault();
+      navigate(to);
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
   if (!p) return <button onClick={back}>Back to organizer</button>;
   const number = output.indexOf(p) + 1;
   const ids = live(b, p),
     count = frameCount(p, ids.length),
     active = ids.slice(0, count).includes(photo) ? photo : ids[0];
-  const pair = preview && spread,
-    start = pair ? index - ((index + (b.spreads ? 0 : 1)) % 2) : index;
-  function navigate(to: number) {
-    const next = pages[to];
-    if (pair && b.spreads && !next.ids.length) {
-      const facing = pages[to ^ 1];
-      if (facing?.ids.length) return go(facing.id);
-    }
-    go(next.id);
-  }
-  const t = p.text.find((t) => t.id === layer);
   const ratio =
     preview && trim ? b.w / b.h : (b.w + 2 * b.bleed) / (b.h + 2 * b.bleed);
   function update(fn: (q: Page) => void, key?: string) {
@@ -597,8 +626,8 @@ export function Editor({
           </button>
           <div className="flex" />
           <button
-            disabled={start <= 0}
-            onClick={() => navigate(Math.max(0, start - 1))}
+            disabled={!pages[previous]}
+            onClick={() => navigate(previous)}
           >
             <ChevronLeft />
           </button>
@@ -608,10 +637,7 @@ export function Editor({
               : number}{" "}
             / {output.length}
           </span>
-          <button
-            disabled={!pages[start + (pair ? 2 : 1)]}
-            onClick={() => navigate(start + (pair ? 2 : 1))}
-          >
+          <button disabled={!pages[next]} onClick={() => navigate(next)}>
             <ChevronRight />
           </button>
           <div className="flex" />
@@ -722,8 +748,10 @@ export function Editor({
                     }}
                     src={src(s, photoId)}
                     alt={path}
-                    title={path}
                   />
+                  <span className="photoFilename">
+                    {path.split(/[\\/]/).pop()}
+                  </span>
                   <div>
                     <div className="stackPosition">
                       {i < count ? "On page" : "Overflow"} · {i + 1}

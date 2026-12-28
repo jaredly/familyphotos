@@ -5,6 +5,7 @@ import { ZipFile } from "yazl";
 import { Readable } from "node:stream";
 import sharp from "sharp";
 import { Project, hash } from "./storage";
+import { Analysis, steps } from "./analysis";
 import { empty, validate, uid, printable, placed, type Book } from "./model";
 const build = await Bun.build({
   entrypoints: ["./app.tsx"],
@@ -21,6 +22,17 @@ const html =
   '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Folio · Photo books</title><link rel=stylesheet href="/app.css"><div id="root"></div><script type=module src="/app.js"></script>';
 type Session = { project: Project; rev: string; book: Book };
 const sessions = new Map<string, Session>();
+// One per folder, so reloading the browser keeps a running analysis.
+const analyses = new Map<string, Promise<Analysis>>();
+function analysisFor(project: Project) {
+  let found = analyses.get(project.root);
+  if (!found) {
+    found = new Analysis(project).load();
+    analyses.set(project.root, found);
+    found.catch(() => analyses.delete(project.root));
+  }
+  return found;
+}
 const exportsMap = new Map<
   string,
   { folder: string; count: number; session: string }
@@ -47,6 +59,26 @@ async function limited<T>(fn: () => Promise<T>) {
   }
 }
 const json = Response.json;
+async function thumbnail(project: Project, path: string, size: number) {
+  const file = join(
+    project.base,
+    "thumbnails",
+    hash(path + ":" + (await stat(path)).mtimeMs + ":" + size) + ".jpg",
+  );
+  if (!(await Bun.file(file).exists())) {
+    const buf = await sharp(path)
+      .rotate()
+      .resize(size, size, { fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "white" })
+      .jpeg({ quality: 86 })
+      .toBuffer();
+    const tmp = file + "." + uid();
+    await Bun.write(tmp, buf);
+    await rename(tmp, file);
+  }
+  if ((await realpath(file)) !== file) throw Error("Invalid cache");
+  return file;
+}
 async function api(action: string, req: Request, url: URL) {
   const token = url.searchParams.get("s") || "";
   if (action === "browse") {
@@ -121,28 +153,100 @@ async function api(action: string, req: Request, url: URL) {
         },
       });
     if (![360, 1600].includes(size)) throw Error("Invalid size");
-    const file = join(
-      project.base,
-      "thumbnails",
-      hash(path + ":" + (await stat(path)).mtimeMs + ":" + size) + ".jpg",
+    return limited(
+      async () =>
+        new Response(Bun.file(await thumbnail(project, path, size)), {
+          headers: { "Cache-Control": "private,max-age=3600" },
+        }),
+    );
+  }
+  if (action === "face") {
+    const { box, path } = (await analysisFor(project)).face(
+      url.searchParams.get("id")!,
     );
     return limited(async () => {
-      if (!(await Bun.file(file).exists())) {
-        const buf = await sharp(path)
-          .rotate()
-          .resize(size, size, { fit: "inside", withoutEnlargement: true })
-          .flatten({ background: "white" })
-          .jpeg({ quality: 86 })
-          .toBuffer();
-        const tmp = file + "." + uid();
-        await Bun.write(tmp, buf);
-        await rename(tmp, file);
-      }
-      if ((await realpath(file)) !== file) throw Error("Invalid cache");
-      return new Response(Bun.file(file), {
-        headers: { "Cache-Control": "private,max-age=3600" },
+      const image = sharp(await thumbnail(project, path, 1600)),
+        { width, height } = await image.metadata();
+      const side = Math.round(
+        Math.min(
+          width,
+          height,
+          1.4 * Math.max((box[2] - box[0]) * width, (box[3] - box[1]) * height),
+        ),
+      );
+      const place = (from: number, to: number, size: number) =>
+        Math.round(
+          Math.max(
+            0,
+            Math.min(size - side, ((from + to) / 2) * size - side / 2),
+          ),
+        );
+      const crop = await image
+        .extract({
+          left: place(box[0], box[2], width),
+          top: place(box[1], box[3], height),
+          width: side,
+          height: side,
+        })
+        .resize(160, 160)
+        .jpeg({ quality: 86 })
+        .toBuffer();
+      return new Response(new Uint8Array(crop), {
+        headers: {
+          "Content-Type": "image/jpeg",
+          // Not stored, so deleting face data leaves no copies in the browser.
+          "Cache-Control": "no-store",
+        },
       });
     });
+  }
+  if (action === "analysis") {
+    const analysis = await analysisFor(project);
+    return json(await analysis.status(project, session.book));
+  }
+  if (action === "analyze") {
+    const analysis = await analysisFor(project),
+      wanted = (await req.json()).steps;
+    await analysis.start(
+      project,
+      session.book,
+      steps.filter((v) => wanted.includes(v)),
+    );
+    return json(await analysis.status(project, session.book));
+  }
+  if (action === "stop") {
+    (await analysisFor(project)).stop();
+    return json(true);
+  }
+  if (action === "suggest")
+    return json(
+      await (await analysisFor(project)).suggest(project, session.book),
+    );
+  if (action === "grades")
+    return json(
+      await (await analysisFor(project)).graded(project, session.book),
+    );
+  if (action === "title") {
+    const analysis = await analysisFor(project),
+      { ids } = await req.json();
+    return json(
+      (await analysis.title(project, session.book, ids, req.signal)) ?? null,
+    );
+  }
+  if (action === "review") {
+    const analysis = await analysisFor(project),
+      change = await req.json();
+    if (change.op === "dismiss") await analysis.dismiss(change.ids);
+    else if (change.op === "restore") await analysis.restore();
+    else if (change.op === "keep") await analysis.keep(change.ids);
+    else if (change.op === "unkeep") await analysis.unkeep();
+    else if (change.op === "person")
+      await analysis.person(change.name, change.faces, change.replaces);
+    else if (change.op === "exclude")
+      await analysis.exclude(change.person, change.face);
+    else if (change.op === "forget") await analysis.forgetFaces();
+    else throw Error("Unknown change");
+    return json(true);
   }
   if (action === "close") {
     sessions.delete(token);
@@ -281,7 +385,7 @@ Bun.serve({
     if (assets.has(path)) return new Response(Bun.file(assets.get(path)!));
     const action = path.slice(1);
     if (
-      !["photo", "zip"].includes(action) &&
+      !["photo", "zip", "face"].includes(action) &&
       req.headers.get("X-Folio") !== "1"
     )
       return new Response("Denied", { status: 403 });

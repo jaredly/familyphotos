@@ -353,3 +353,34 @@ test("dividers snap in page coordinates and align across rows with gaps", () => 
   expect(snapCenter(0.254, 800, [0.25, 0.5])).toBe(0.25);
   expect(snapCenter(0.254, 800, [])).toBe(0.254);
 });
+
+test("empty spreads disappear without closing single holes or shifting sides", () => {
+  const b = sample();
+  reflowSpreads(b);
+  const order = () =>
+    printable(b)
+      .map((p) => p.ids[0] ?? "-")
+      .join("");
+  moveSpread(b, 2, 9, false);
+  expect(order()).toBe("-a-cdefghb");
+  moveSpread(b, 3, 0, false);
+  expect(order()).toBe("cadefghb");
+  setTrashed(b, ["d", "e", "h", "b"], true);
+  expect(order()).toBe("cafg");
+  validate(b);
+  setTrashed(b, ["c", "a", "f", "g"], true);
+  expect(order()).toBe("");
+  setTrashed(b, ["a"], false);
+  expect(order()).toBe("-a");
+  validate(b);
+});
+test("previously saved empty spreads are excluded from preview and export", () => {
+  const b = sample();
+  b.spreads = { firstRight: true, blanks: [0, 2, 3, 7] };
+  validate(b);
+  expect(
+    printable(b)
+      .map((p) => p.ids[0] ?? "-")
+      .join(""),
+  ).toBe("-abcd-efgh");
+});

@@ -109,6 +109,10 @@ export function splitStack(book: Book, pageId: string, before: string) {
 export const activePages = (b: Book) =>
   b.pages.filter((p) => live(b, p).length);
 
+// Remove both sides together so later pages stay on their original side.
+function occupiedSpreads(slots: (Page | null)[]) {
+  return slots.filter((p, i) => p || slots[i % 2 ? i - 1 : i + 1]);
+}
 // Keep page order in one place. Only the positions of blank sides need saving.
 export function spreadSlots(b: Book): (Page | null)[] {
   const pages = activePages(b);
@@ -119,10 +123,10 @@ export function spreadSlots(b: Book): (Page | null)[] {
     blanks.has(i) ? null : pages[next++],
   );
   if (slots.length % 2) slots.push(null);
-  return slots;
+  return occupiedSpreads(slots);
 }
 function saveBlanks(b: Book, slots: (Page | null)[]) {
-  b.spreads!.blanks = slots.flatMap((p, i) => (p ? [] : [i]));
+  b.spreads!.blanks = occupiedSpreads(slots).flatMap((p, i) => (p ? [] : [i]));
 }
 export function reflowSpreads(
   b: Book,
@@ -273,7 +277,8 @@ export function changeContents(b: Book, fn: () => void) {
     let cursor = 0;
     for (const p of pages) {
       if (!previous.has(p.id)) {
-        if (cursor === 0 && b.spreads!.firstRight && !slots[0]) cursor++;
+        if (cursor === 0 && b.spreads!.firstRight && !slots[0])
+          slots[cursor++] = null;
         if (slots[cursor]) slots.splice(cursor, 0, null, null);
         slots[cursor++] = p;
       } else {
@@ -330,6 +335,17 @@ export function move(
       if (!b.pages[i].ids.length) b.pages.splice(i, 1);
   });
 }
+// Combining this page into another would discard these edits.
+export const hasEdits = (p: Page) =>
+  !!(
+    p.text.length ||
+    p.ratios.length ||
+    p.layout ||
+    p.thirds ||
+    p.border ||
+    p.background ||
+    p.capacity
+  );
 export function removeFromStack(book: Book, pageId: string, photoId: string) {
   const index = book.pages.findIndex((p) => p.id === pageId);
   const page = book.pages[index];
@@ -339,6 +355,18 @@ export function removeFromStack(book: Book, pageId: string, photoId: string) {
   move(book, [photoId], undefined, book.pages[index + 1]?.id);
 }
 
+// Best first. Trashed photos hold their positions, so restoring is unaffected.
+export function sortStack(
+  book: Book,
+  pageId: string,
+  score: (id: string) => number,
+) {
+  const page = book.pages.find((p) => p.id === pageId);
+  if (!page) return;
+  const sorted = live(book, page).sort((a, b) => score(b) - score(a));
+  let i = 0;
+  page.ids = page.ids.map((id) => (book.photos[id].trash ? id : sorted[i++]));
+}
 export function setTrashed(book: Book, ids: string[], trash: boolean) {
   changeContents(book, () => {
     for (const id of ids) {
